@@ -8,7 +8,7 @@ button.on{background:#2962ff}
 #st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}select{background:#222;color:#ddd;padding:6px}
 li{direction:ltr;text-align:left;font-size:13px;margin:4px 0}
 </style></head><body>
-<div id="bar"></div><p id="st">...</p><h3 id="sig"></h3>
+<div id="bar"></div><p style="margin:6px 0"><button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p><h3 id="sig"></h3>
 <div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button>
 <p>CHoCH جدید: حداقل <select id="run"><option>3</option><option>4</option><option selected>5</option><option>6</option></select> کندل هم‌رنگ، کندل مخالف وسطشان: <select id="gap"><option value="0">هیچ</option><option value="max" selected>حداکثر یکی</option><option value="one">حتماً یکی</option></select></p>
 <p>هدف: <select id="rr"><option value="0.5">نصف حد ضرر</option><option value="1">برابر حد ضرر</option><option value="2" selected>۲ برابر حد ضرر</option><option value="3">۳ برابر</option><option value="5">۵ برابر</option><option value="10">۱۰ برابر</option></select></p>
@@ -16,6 +16,8 @@ li{direction:ltr;text-align:left;font-size:13px;margin:4px 0}
 <ul id="list"></ul>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
+/* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
+const MY_TOKEN='';
 const SEC={'5s':5,'30s':30,'1m':60},K=2,RUN=3,W=8,H=400,PAD=15;
 let RUNS=5,GAP='max',RR=2,SEL=0,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
 const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
@@ -151,10 +153,61 @@ async function get(i,a,b){
 }
 const live=(cs,s)=>TK.length?merge(cs,TK.map(k=>({t:k.t,o:k.p,h:k.p,l:k.p,c:k.p})),s):cs;
 let tbusy=false;
+/* on 127.0.0.1 ticks come from live.py (/tick); elsewhere the page opens the websocket itself */
+const LOCAL=['127.0.0.1','localhost'].includes(location.hostname);
+const WS_URL='wss://websocket.detrade.com/ws',TOPIC='/kline/all/ticker';
+let TOKEN='',ws=null,got=[],heard=0,pinged=0;
+const say=t=>{$('ws').textContent=t;};
+function setToken(raw){
+ const m=String(raw).match(/eyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/);
+ if(!m){say('توکن پیدا نشد');return;}
+ let p;try{p=JSON.parse(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')));}catch(e){say('توکن خراب است');return;}
+ if(p.isTemporary!==true){say('این توکن مهمان نیست؛ استفاده نمی‌شود');return;}
+ if((p.exp||0)*1000<Date.now()){say('توکن مهمان منقضی شده؛ توکن تازه بده');return;}
+ TOKEN=m[0];try{localStorage.setItem('guest',TOKEN);}catch(e){}
+ say('در حال اتصال...');if(ws)ws.close();ws=null;
+}
+const pipe=(data,T)=>new Response(new Blob([data]).stream().pipeThrough(new T('deflate'))).arrayBuffer();
+async function send(sock,obj){
+ const d=await pipe(JSON.stringify({...obj,cid:crypto.randomUUID(),reqId:crypto.randomUUID()}),CompressionStream);
+ if(sock.readyState===1)sock.send(d);
+}
+const ping=sock=>{pinged=Date.now();send(sock,{cmd:'ping',token:TOKEN});};
+async function onMsg(e){
+ let text=e.data;
+ if(typeof text!=='string'){
+  try{text=new TextDecoder().decode(await pipe(e.data,DecompressionStream));}
+  catch(x){text=new TextDecoder().decode(e.data);}
+ }
+ let msg;try{msg=JSON.parse(text);}catch(x){return;}
+ if(msg.status===401){say('401: توکن مهمان تازه لازم است');return;}
+ if(msg.cmd!==TOPIC)return;
+ for(const x of msg.resp||[])if(x.s==='STONKS-USD'){got.push({t:+x.t,p:+x.p,at:Date.now()});say('وب‌سوکت وصل است ✅');}
+}
+function connect(){
+ const sock=new WebSocket(WS_URL);let opened=false;
+ ws=sock;sock.binaryType='arraybuffer';heard=Date.now();
+ sock.onopen=()=>{opened=true;ping(sock);send(sock,{cmd:'subscribe',req:JSON.stringify({subCmd:[TOPIC]})});};
+ sock.onmessage=e=>{heard=Date.now();onMsg(e);};
+ sock.onclose=()=>{
+  if(ws!==sock)return;
+  say(opened?'اتصال قطع شد؛ دوباره...':'سرور اتصال را قبول نکرد ❌');
+  setTimeout(()=>{if(ws===sock)ws=null;},3000);
+ };
+}
+function socketTicks(){
+ if(!TOKEN)return [];
+ if(!ws)connect();
+ else if(ws.readyState<2&&Date.now()-heard>20000)ws.close();
+ else if(ws.readyState===1&&Date.now()-pinged>5000)ping(ws);
+ const now=Date.now();
+ got=got.filter(k=>now-k.at<90000).slice(-2000);
+ return got.length&&now-got[got.length-1].at<3000?got:[];
+}
 async function tick(){
  if(tbusy)return;tbusy=true;
  try{
-  TK=await(await fetch('/tick',{cache:'no-store'})).json();
+  TK=LOCAL?await(await fetch('/tick',{cache:'no-store'})).json():socketTicks();
   if(TK.length&&CS.length&&tag===iv){
    const s=SEC[iv]*1000;
    CS=live(CS,s);render();
@@ -163,6 +216,12 @@ async function tick(){
   }
  }catch(x){TK=[];}
  tbusy=false;
+}
+if(!LOCAL){
+ $('tok').hidden=false;
+ $('tok').onclick=()=>{const v=prompt('توکن مهمان (یا کل متن guest.txt) را اینجا بچسبان:');if(v)setToken(v);};
+ let saved='';try{saved=localStorage.getItem('guest')||'';}catch(e){}
+ if(MY_TOKEN||saved)setToken(MY_TOKEN||saved);else say('برای قیمت لایو، توکن مهمان را وارد کن');
 }
 const N=2000,MAX=20000;
 let noOlder=false;
