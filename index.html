@@ -8,7 +8,7 @@ button.on{background:#2962ff}
 #st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}select{background:#222;color:#ddd;padding:6px}
 li{direction:ltr;text-align:left;font-size:13px;margin:4px 0}
 </style></head><body>
-<div id="bar"></div><p style="margin:6px 0"><button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p><h3 id="sig"></h3>
+<div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p><h3 id="sig"></h3>
 <div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button>
 <p>CHoCH جدید: حداقل <select id="run"><option>3</option><option>4</option><option selected>5</option><option>6</option></select> کندل هم‌رنگ، کندل مخالف وسطشان: <select id="gap"><option value="0">هیچ</option><option value="max" selected>حداکثر یکی</option><option value="one">حتماً یکی</option></select></p>
 <p>هدف: <select id="rr"><option value="0.5">نصف حد ضرر</option><option value="1">برابر حد ضرر</option><option value="2" selected>۲ برابر حد ضرر</option><option value="3">۳ برابر</option><option value="5">۵ برابر</option><option value="10">۱۰ برابر</option></select></p>
@@ -115,9 +115,9 @@ function draw(){
   if(!z.plain){g.fillStyle=`rgba(${col},${fresh?.18:.12})`;g.fillRect(x1,top,w,ht);
   g.strokeStyle=g.fillStyle=`rgb(${col})`;
   if(fresh){g.setLineDash([4,3]);g.strokeRect(x1,top,w,ht);g.setLineDash([]);}
-  g.fillText('OB',x1,top-3);
-  g.beginPath();g.moveTo(x(z.from),y(z.level));g.lineTo(x(z.t),y(z.level));g.stroke();
-  g.fillText('CHoCH',(x(z.from)+x(z.t))/2-14,y(z.level)+(z.side==='BUY'?-4:11));}
+  g.fillText(z.label||'OB',x1,top-3);
+  if(!z.label){g.beginPath();g.moveTo(x(z.from),y(z.level));g.lineTo(x(z.t),y(z.level));g.stroke();
+  g.fillText('CHoCH',(x(z.from)+x(z.t))/2-14,y(z.level)+(z.side==='BUY'?-4:11));}}
   if(z.i===undefined)return;
   const dot=(i,p,txt,c,dy)=>{g.fillStyle=c;g.beginPath();g.arc(x(i),y(p),3.5,0,7);g.fill();g.fillText(txt,x(i)-5,y(p)+dy);};
   dot(z.i,z.inP,'IN','#fff',-7);
@@ -126,6 +126,29 @@ function draw(){
  const o=TR.filter(z=>z.state==='open').pop();
  if(o)[[o.sl,'SL','#f66'],[o.tp,'TP','#0f8']].forEach(([p,t,c])=>{g.fillStyle=c;g.fillRect(x(o.i),y(p),ts.width(),1);g.fillText(t+' '+f(p),ts.width()-70,y(p)-3);});
 }
+/* alerts need one tap first: browsers block sound and vibration until then */
+let audio=null,reg=null;
+function notify(msg){
+ if(!audio)return;
+ if(navigator.vibrate)navigator.vibrate([500,200,500]);
+ audio.resume();
+ const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
+ if(reg&&window.Notification&&Notification.permission==='granted')
+  reg.showNotification('CHoCH',{body:msg.replace(/<br>/g,'\n'),tag:'choch',renotify:true,vibrate:[500,200,500]}).catch(()=>{});
+}
+$('al').onclick=async()=>{
+ const A=window.AudioContext||window.webkitAudioContext;
+ audio=audio||new A();
+ let note='اعلان گوشی فعال نشد';
+ try{
+  if(await Notification.requestPermission()==='granted'){
+   await navigator.serviceWorker.register('sw.js');reg=await navigator.serviceWorker.ready;note='اعلان فعال شد';
+  }else note='اجازه‌ی اعلان داده نشد';
+ }catch(e){note='اعلان فعال نشد (فایل sw.js هست؟)';}
+ $('al').textContent='🔔 هشدار روشن · '+note;
+ if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+ notify('تست هشدار');
+};
 function go(i){chart.timeScale().setVisibleLogicalRange({from:i-40,to:i+40});$('box').scrollIntoView();}
 function panel(){
  const n=CS.length,open=TR.filter(z=>z.state==='open'),price=CS[n-1].c;
@@ -138,9 +161,9 @@ function panel(){
  if(ent){msg=`🚨 الان ورود ${nm(ent)}${plan(ent)}`;key='i'+CS[ent.i].t;}
  else if(out){msg=`🏁 الان خروج ${nm(out)}: ${out.state==='win'?'✅ هدف':'❌ حد ضرر'} ${f(out.outP)}`;key='x'+CS[out.x].t+out.side;}
  else if(open.length){const z=open[open.length-1];msg=`📌 تو معامله ${nm(z)}${plan(z)}`;}
- else if(wait){msg=`👀 ${nm(wait)}: منتظر رسیدن قیمت به OB ‏${f(wait.lo)} تا ${f(wait.hi)}`;}
+ else if(wait){msg=`👀 ${nm(wait)}: منتظر رسیدن قیمت به ${wait.label||'OB'} ‏${f(wait.lo)} تا ${f(wait.hi)}`;}
  $('sig').innerHTML=msg;
- if(seen!==null&&key&&key!==seen&&navigator.vibrate)navigator.vibrate(600);
+ if(seen!==null&&key&&key!==seen)notify(msg);
  seen=key||seen||'';
  const done=TR.filter(z=>z.outP!==undefined),ok=done.filter(z=>z.state==='win').length;
  $('list').innerHTML=`<p dir="rtl">${ok} هدف، ${done.filter(z=>z.state==='loss').length} حد ضرر</p>`+done.sort((a,b)=>b.i-a.i).slice(0,50).map(z=>
@@ -244,7 +267,7 @@ function agg(cs,ms){
   if(!x)m.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});else{x.h=Math.max(x.h,c.h);x.l=Math.min(x.l,c.l);x.c=c.c;}});
  return [...m.values()];
 }
-const NAMES=['CHoCH جدید','CHoCH قبلی (۳ کندل)','RSI2 + روند','بولینگر برگشتی'];
+const NAMES=['CHoCH جدید','CHoCH قبلی (۳ کندل)','RSI2 + روند','بولینگر برگشتی','Sweep (شکار نقدینگی)','انگالفینگ','FVG'];
 function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
 function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
 function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
@@ -271,8 +294,26 @@ function others(cs){
  const r2=rsi(C,2),long=sma(C,200),up=i=>m[i]+2*sd[i],lo=i=>m[i]-2*sd[i];
  return [
   i=>long[i]===null?0:(C[i]>long[i]&&r2[i]<10)?1:(C[i]<long[i]&&r2[i]>90)?-1:0,
-  i=>(C[i-1]<lo(i-1)&&C[i]>lo(i))?1:(C[i-1]>up(i-1)&&C[i]<up(i))?-1:0
+  i=>(C[i-1]<lo(i-1)&&C[i]>lo(i))?1:(C[i-1]>up(i-1)&&C[i]<up(i))?-1:0,
+  /* sweep: wick beyond the 20-candle extreme, close back inside */
+  i=>{const w=cs.slice(i-20,i),l=Math.min(...w.map(c=>c.l)),h=Math.max(...w.map(c=>c.h)),c=cs[i];
+   const b=c.l<l&&c.c>l,a=c.h>h&&c.c<h;return b&&!a?1:a&&!b?-1:0;},
+  /* engulfing at a 10-candle low (buy) or high (sell) */
+  i=>{const c=cs[i],p=cs[i-1],w=cs.slice(i-9,i+1),big=Math.abs(c.c-c.o)>Math.abs(p.c-p.o);
+   if(big&&red(p)&&green(c)&&c.c>=p.o&&Math.min(p.l,c.l)===Math.min(...w.map(k=>k.l)))return 1;
+   if(big&&green(p)&&red(c)&&c.c<=p.o&&Math.max(p.h,c.h)===Math.max(...w.map(k=>k.h)))return -1;
+   return 0;}
  ].map(f=>simple(cs,f));
+}
+/* FVG: gap between candle 1 and 3 (at least 0.3 ATR); enter on the retest within 30 candles */
+function fvg(cs){
+ const atr=ema(cs.map(c=>c.h-c.l),14),ev=[];
+ for(let t=2;t<cs.length;t++){
+  const a=cs[t-2],c=cs[t],m=cs[t-1],min=.3*atr[t];
+  if(green(m)&&c.l-a.h>min)ev.push({t,from:t-2,level:a.h,side:'BUY',ob:t-1,hi:c.l,lo:a.h,label:'FVG'});
+  else if(red(m)&&a.l-c.h>min)ev.push({t,from:t-2,level:a.l,side:'SELL',ob:t-1,hi:a.l,lo:c.h,label:'FVG'});
+ }
+ return trades(cs,ev).filter(z=>(z.i!==undefined?z.i:z.x!==undefined?z.x:cs.length-1)-z.t<=30);
 }
 function byDay(cs,s,hs){
  const all=NAMES.map(()=>[]);
@@ -284,7 +325,7 @@ function byDay(cs,s,hs){
   const dir=events(big).map(e=>({at:big[e.t].t+hs,side:e.side}));
   const at=time=>{const e=dir.filter(x=>x.at<=time).pop();return e?e.side:'';};
   trend=at(part[part.length-1].t+s);
-  [trades(part,events(part)),trades(part,events(part,3,'0')),...others(part)].forEach((list,n)=>list.forEach(z=>{
+  [trades(part,events(part)),trades(part,events(part,3,'0')),...others(part),fvg(part)].forEach((list,n)=>list.forEach(z=>{
    if(old&&z.state==='wait')return;
    z={...z};
    /* still open at the daily reset: close at the last price of that day */
