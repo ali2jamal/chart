@@ -4,12 +4,16 @@
 body{margin:0;background:#111;color:#ddd;font-family:sans-serif;padding:10px 6px}
 button{background:#222;color:#ddd;border:1px solid #444;border-radius:8px;padding:8px 14px;margin:2px}
 button.on{background:#2962ff}
-#box{position:relative;direction:ltr;height:65vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+#box{position:relative;direction:ltr;height:55vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
 #st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
 li{font-size:13px;margin:4px 0}
 </style></head><body>
-<div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p><h3 id="sig"></h3><p id="why"></p>
-<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button>
+<div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
+<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button><h3 id="sig"></h3><p id="why"></p>
+<p style="line-height:2.4">شرط‌های اضافه:<br>
+<label><input type="checkbox" id="x1" checked> کندل برگشتی هم‌رنگ معامله</label><br>
+<label><input type="checkbox" id="x2" checked> سایه‌ی پس‌زدن حداقل ۴۰٪ کندل</label><br>
+<label><input type="checkbox" id="x3"> RSI در ناحیه‌ی اشباع</label></p>
 <p>ریسک <input type="number" id="risk" value="1" min="0.1" step="any" inputmode="decimal"> : <input type="number" id="rew" value="2" min="0.1" step="any" inputmode="decimal"> ریوارد</p><p id="rrt" style="font-size:12px;color:#999"></p>
 <table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
 <ul id="list"></ul>
@@ -18,7 +22,7 @@ li{font-size:13px;margin:4px 0}
 /* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
 const MY_TOKEN='';
 const SEC={'5s':5,'30s':30,'1m':60},K=2,RUN=3,W=8,H=400,PAD=15;
-let RR=2,SEL=2,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
+let RR=2,SEL=1,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
 const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
 const green=c=>c.c>c.o,red=c=>c.c<c.o;
 /* build the forming candle from smaller candles */
@@ -108,15 +112,15 @@ function panel(){
  const nm=z=>z.side==='BUY'?'خرید (BUY)':'فروش (SELL)';
  const plan=z=>`<br>ورود ${f(z.inP)} · ضرر ${f(z.sl)} · سود ${f(z.tp)}`;
  let msg='⏳ صبر کن',key='';
- if(ent){msg=`🚨 الان ورود ${nm(ent)}${plan(ent)}`;key='i'+CS[ent.i].t;}
+ if(ent){msg=`🚨 تأیید شد! ورود ${nm(ent)}${plan(ent)}`;key='i'+CS[ent.i].t;}
  else if(out){msg=`🏁 الان خروج ${nm(out)}: ${out.state==='win'?'✅ سود':'❌ ضرر'} ${f(out.outP)}`;key='x'+CS[out.x].t+out.side;}
  else if(open.length){const z=open[open.length-1];msg=`📌 تو معامله ${nm(z)}${plan(z)}`;}
  $('sig').innerHTML=msg;
  const z=ent||open[open.length-1],m=CS.length-2;
  let why='';
- if(SEL===2){
+ {
   if(z)why='چرا وارد شد:\n'+z.why;
-  else if(m>40){const a=checks(CS,m,1),b=checks(CS,m,-1),num=q=>q.filter(x=>x[0]).length,buy=num(a)>=num(b);
+  else if(m>40){const r=rsi(CS.map(c=>c.c),14),a=checks(CS,m,1,SEL===1,r),b=checks(CS,m,-1,SEL===1,r),num=q=>q.filter(x=>x[0]).length,buy=num(a)>=num(b);
    why=`نزدیک‌ترین حالت: ${buy?'خرید':'فروش'}\n`+lines(buy?a:b);}
  }
  $('why').textContent=why;
@@ -216,7 +220,7 @@ async function history(i,s,now){
  return [...map.values()].sort((a,b)=>a.t-b.t).slice(-MAX);
 }
 /* STONKS resets daily at 00:00 UTC (03:30 Tehran): analyse each day on its own */
-const NAMES=['RSI2 + روند','Sweep (شکار نقدینگی)','🎯 تک‌تیرانداز'];
+const NAMES=['🎯 پایه (۴ شرط)','🎯 با شرط‌های اضافه'];
 function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
 function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
 function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
@@ -239,7 +243,7 @@ function simple(cs,sig){
  return out;
 }
 /* چهار شرط تک‌تیرانداز برای خرید (d=1) یا فروش (d=-1) روی کندل i */
-function checks(cs,i,d){
+function checks(cs,i,d,strong,r){
  const c=cs[i];let sum=0,sq=0,path=0;
  for(let k=i-19;k<=i;k++){sum+=cs[k].c;sq+=cs[k].c**2;}
  const m=sum/20,sd=Math.sqrt(Math.max(0,sq/20-m*m)),z=sd?d*(m-(d>0?c.l:c.h))/sd:0;
@@ -248,25 +252,28 @@ function checks(cs,i,d){
  const v1=d*(c.c-cs[i-3].c),v0=d*(cs[i-3].c-cs[i-6].c);
  for(let k=i-29;k<=i;k++)path+=Math.abs(cs[k].c-cs[k-1].c);
  const er=path?Math.abs(c.c-cs[i-30].c)/path:0;
- return [
+ const out=[
   [z>=2,`کشیدگی: ${z.toFixed(1)} انحراف ${d>0?'زیر':'بالای'} میانگین (حداقل ۲)`],
   [d>0?c.l<ext&&c.c>ext:c.h>ext&&c.c<ext,`شکار ${d>0?'کف':'سقف'} ۲۰ کندل و برگشت به داخل`],
   [v0<0&&v1>v0,`ترمز: سرعت ${d>0?'ریزش':'رشد'} کم شده`],
   [er<.35,`بازار بدون روند تند (${Math.round(er*100)}٪، باید زیر ۳۵٪ باشد)`]
  ];
+ if(strong){
+  const range=c.h-c.l,wick=d>0?Math.min(c.o,c.c)-c.l:c.h-Math.max(c.o,c.c),on=id=>$(id).checked;
+  if(on('x1'))out.push([d*(c.c-c.o)>0,`کندل ${d>0?'سبز':'قرمز'} بسته شده`]);
+  if(on('x2'))out.push([range>0&&wick/range>=.4,`سایه‌ی پس‌زدن ${range?Math.round(100*wick/range):0}٪ (حداقل ۴۰٪)`]);
+  if(on('x3'))out.push([d>0?r[i]<35:r[i]>65,`RSI = ${Math.round(r[i])} (${d>0?'زیر ۳۵':'بالای ۶۵'})`]);
+ }
+ return out;
 }
 const lines=a=>a.map(([ok,t])=>(ok?'✅ ':'⬜ ')+t).join('\n');
 function others(cs){
- const C=cs.map(c=>c.c),r2=rsi(C,2),long=sma(C,200);
- const out=[
-  i=>long[i]===null?0:(C[i]>long[i]&&r2[i]<10)?1:(C[i]<long[i]&&r2[i]>90)?-1:0,
-  /* sweep: wick beyond the 20-candle extreme, close back inside */
-  i=>{const w=cs.slice(i-20,i),l=Math.min(...w.map(c=>c.l)),h=Math.max(...w.map(c=>c.h)),c=cs[i];
-   const b=c.l<l&&c.c>l,a=c.h>h&&c.c<h;return b&&!a?1:a&&!b?-1:0;},
-  i=>[1,-1].find(d=>checks(cs,i,d).every(x=>x[0]))||0
- ].map(f=>simple(cs,f));
- out[2].forEach(z=>z.why=lines(checks(cs,z.i,z.side==='BUY'?1:-1)));
- return out;
+ const r=rsi(cs.map(c=>c.c),14);
+ return [false,true].map(strong=>{
+  const list=simple(cs,i=>[1,-1].find(d=>checks(cs,i,d,strong,r).every(x=>x[0]))||0);
+  list.forEach(z=>z.why=lines(checks(cs,z.i,z.side==='BUY'?1:-1,strong,r)));
+  return list;
+ });
 }
 function byDay(cs){
  const all=NAMES.map(()=>[]);
@@ -328,6 +335,7 @@ const setRR=()=>{
 };
 $('risk').oninput=$('rew').oninput=()=>{setRR();load();};
 setRR();
+['x1','x2','x3'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
 setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
