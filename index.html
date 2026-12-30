@@ -1,107 +1,174 @@
 <!doctype html><html dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>STONKS</title><style>
+<title>CHoCH</title><style>
 body{margin:0;background:#111;color:#ddd;font-family:sans-serif;padding:10px 6px}
 button{background:#222;color:#ddd;border:1px solid #444;border-radius:8px;padding:8px 14px;margin:2px}
 button.on{background:#2962ff}
-#box{direction:ltr;height:60vh}#st{min-height:2.8em}
+#box{position:relative;direction:ltr;height:65vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+#st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}select{background:#222;color:#ddd;padding:6px}
+li{direction:ltr;text-align:left;font-size:13px;margin:4px 0}
 </style></head><body>
-<div id="bar"></div><p style="margin:6px 0"><button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
-<div id="box"></div>
-<button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <button onclick="wantOld=5;load()">⏪ کندل قدیمی‌تر</button> <span id="old" style="font-size:12px;color:#999"></span>
+<div id="bar"></div><p id="st">...</p><h3 id="sig"></h3>
+<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <label><input type="checkbox" id="d3" checked> سه‌بعدی</label>
+<p>CHoCH جدید: حداقل <select id="run"><option>3</option><option>4</option><option selected>5</option><option>6</option></select> کندل هم‌رنگ، کندل مخالف وسطشان: <select id="gap"><option value="0">هیچ</option><option value="max" selected>حداکثر یکی</option><option value="one">حتماً یکی</option></select></p>
+<p>هدف: <select id="rr"><option value="0.5">نصف حد ضرر</option><option value="1">برابر حد ضرر</option><option value="2" selected>۲ برابر حد ضرر</option><option value="3">۳ برابر</option><option value="5">۵ برابر</option><option value="10">۱۰ برابر</option></select></p>
+<table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
+<ul id="list"></ul>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-/* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
-const MY_TOKEN='';
-const SEC={'5s':5,'30s':30,'1m':60,'3m':180,'5m':300};
-let iv='30s',CS=[],tag='',busy=false,TK=[];
-const $=id=>document.getElementById(id);
-async function raw(i,a,b){
- const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=STONKS-USD&start=${a}&end=${b}&interval=${i}`,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+const SEC={'5s':5,'30s':30,'1m':60},K=2,RUN=3,W=8,H=400,PAD=15;
+let RUNS=5,GAP='max',RR=2,SEL=0,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
+const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
+const green=c=>c.c>c.o,red=c=>c.c<c.o;
+function events(cs,run=RUNS,gap=GAP){
+ const hs=[],ls=[],used=new Set(),out=[];
+ for(let t=0;t<cs.length;t++){
+  const i=t-K;
+  if(i>=K){const w=cs.slice(i-K,t+1);
+   if(cs[i].h!==cs[i-1].h&&cs[i].h===Math.max(...w.map(c=>c.h)))hs.push(i);
+   if(cs[i].l!==cs[i-1].l&&cs[i].l===Math.min(...w.map(c=>c.l)))ls.push(i);}
+  for(const d of [-1,1]){
+   const same=d>0?green:red,opp=d>0?red:green;
+   /* impulse: `run` candles of one colour, optionally one opposite candle between them */
+   if(!same(cs[t]))continue;
+   let s=t,cnt=0,g=0;
+   for(let j=t;j>=0;j--){
+    if(same(cs[j])){s=j;cnt++;}
+    else if(gap!=='0'&&!g&&j>0&&opp(cs[j])&&same(cs[j-1]))g++;
+    else break;
+   }
+   if(cnt<run||(gap==='one'&&!g))continue;
+   /* d=-1: high broken first, then the run breaks the low (SELL). d=1 is the mirror */
+   const own=d<0?ls:hs,other=d<0?hs:ls,brk=d<0?'l':'h',ext=d<0?'h':'l';
+   for(let k=own.length-1;k>=0;k--){
+    const p=own[k];if(p>=s)continue;
+    const prev=other.filter(x=>x<p).pop();if(prev===undefined)break;
+    let m=p;for(let x=p+1;x<=s;x++)if(d*(cs[x][ext]-cs[m][ext])<0)m=x;
+    if(d*(cs[m][ext]-cs[prev][ext])>=0)continue;
+    const level=cs[p][brk];
+    if(!used.has(d+':'+cs[p].t)&&d*(cs[t].c-level)>0&&d*(cs[s].o-level)<=0){
+     used.add(d+':'+cs[p].t);
+     let j=m;while(j>0&&j>m-6&&!opp(cs[j]))j--;if(!opp(cs[j]))j=m;
+     out.push({t,from:p,level,side:d>0?'BUY':'SELL',ob:j,hi:cs[j].h,lo:cs[j].l});
+    }
+    break;
+   }
+  }
+ }
+ return out;
+}
+/* استراتژی: لمس اوردر بلاک، بعد بسته‌شدن برگشتی. کندل پرقدرت آن‌طرف بلاک = فیک */
+function strong(cs,i){
+ let sum=0,n=0;for(let j=Math.max(0,i-14);j<i;j++){sum+=Math.abs(cs[j].c-cs[j].o);n++;}
+ return n>0&&Math.abs(cs[i].c-cs[i].o)>=1.5*sum/n;
+}
+function trades(cs,ev){
+ return ev.map(e=>{
+  const d=e.side==='BUY'?1:-1,z={...e,state:'wait'};
+  const edge=d>0?z.hi:z.lo,back=d>0?z.lo:z.hi;
+  let touch,ext=back;
+  for(let i=e.t+1;i<cs.length;i++){
+   const c=cs[i],far=d>0?c.l:c.h,near=d>0?c.h:c.l;
+   if(z.state==='wait'){
+    if(touch===undefined&&d*(far-edge)<=0)touch=i;
+    if(touch===undefined)continue;
+    if(d*(far-ext)<0)ext=far;
+    if(d*(c.c-back)<0&&d*(c.c-c.o)<0&&strong(cs,i)){z.state='broken';z.x=i;break;}
+    if(d*(c.c-edge)>0&&d*(c.c-c.o)>0)Object.assign(z,{state:'open',i,inP:c.c,sl:ext,tp:c.c+RR*(c.c-ext)});
+    else if(i-touch>=10){z.state='broken';z.x=i;break;}
+    continue;
+   }
+   if(d*(far-z.sl)<=0){Object.assign(z,{state:'loss',x:i,outP:z.sl});break;}
+   if(d*(near-z.tp)>=0){Object.assign(z,{state:'win',x:i,outP:z.tp});break;}
+  }
+  return z;
+ });
+}
+const clock=t=>new Date(t).toLocaleTimeString('en-GB',iv==='5s'?{}:{hour:'2-digit',minute:'2-digit'});
+if(typeof LightweightCharts==='undefined')$('st').textContent='کتابخانه‌ی چارت لود نشد؛ اینترنت/VPN را چک کن و Refresh بزن';
+const chart=LightweightCharts.createChart($('ch'),{autoSize:true,layout:{background:{color:'#161a22'},textColor:'#aab'},
+ grid:{vertLines:{visible:false},horzLines:{color:'#232a36'}},crosshair:{mode:0},timeScale:{timeVisible:true,secondsVisible:true,rightOffset:10,minBarSpacing:.05}});
+const series=chart.addCandlestickSeries({upColor:'#3fae93',downColor:'#d9737c',wickUpColor:'#3fae93',wickDownColor:'#d9737c',borderVisible:false});
+const bar=c=>({time:Math.floor(c.t/1000)-new Date().getTimezoneOffset()*60,open:c.o,high:c.h,low:c.l,close:c.c});
+let shown='',lastT=0;
+function render(){
+ const key=iv+':'+CS[0].t;
+ if(key!==shown){series.setData(CS.map(bar));shown=key;}
+ else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
+ lastT=CS[CS.length-1].t;
+}
+/* کندل سه‌بعدی روی کندل اصلی */
+function candles3d(g,x,y,view){
+ const sp=x(1)-x(0);if(!$('d3').checked||!(sp>=4))return;
+ const w=Math.max(3,sp*.65),dp=Math.min(5,w*.35);
+ for(let i=Math.max(0,Math.floor(view.from));i<=Math.min(CS.length-1,Math.ceil(view.to));i++){
+  const c=CS[i],up=c.c>=c.o,l=x(i)-w/2,t=y(Math.max(c.o,c.c)),h=Math.max(1.5,y(Math.min(c.o,c.c))-t);
+  const [lit,mid,dark]=up?['#7fdcc4','#3fae93','#23695a']:['#f2a7ae','#d9737c','#8a3f47'];
+  const gr=g.createLinearGradient(l,0,l+w,0);gr.addColorStop(0,mid);gr.addColorStop(.35,lit);gr.addColorStop(1,mid);
+  g.fillStyle=gr;g.fillRect(l,t,w,h);
+  const face=(col,p)=>{g.fillStyle=col;g.beginPath();p.forEach((q,k)=>k?g.lineTo(...q):g.moveTo(...q));g.closePath();g.fill();};
+  face(lit,[[l,t],[l+dp,t-dp],[l+w+dp,t-dp],[l+w,t]]);
+  face(dark,[[l+w,t],[l+w+dp,t-dp],[l+w+dp,t+h-dp],[l+w,t+h]]);
+ }
+}
+function draw(){
+ const cv=$('ov'),box=$('box'),r=window.devicePixelRatio||1,W0=box.clientWidth,H0=box.clientHeight;
+ cv.width=W0*r;cv.height=H0*r;cv.style.width=W0+'px';cv.style.height=H0+'px';
+ if(!CS.length||tag!==iv)return;
+ const g=cv.getContext('2d'),ts=chart.timeScale(),view=ts.getVisibleLogicalRange();
+ if(!view)return;
+ g.scale(r,r);g.beginPath();g.rect(0,0,ts.width(),H0-ts.height());g.clip();g.font='10px sans-serif';
+ const x=i=>ts.logicalToCoordinate(i),y=p=>series.priceToCoordinate(p);
+ candles3d(g,x,y,view);
+ TR.forEach(z=>{
+  const fresh=z.state==='wait',end=fresh?CS.length+9:(z.i!==undefined?z.i:z.x),last=Math.max(end,z.x||0);
+  if(last<view.from||z.from>view.to)return;
+  const col=z.side==='BUY'?'14,203,129':'246,70,93',x1=x(z.ob),w=x(end)-x1,top=y(z.hi),ht=Math.max(2,y(z.lo)-top);
+  if(!z.plain){g.fillStyle=`rgba(${col},${fresh?.18:.12})`;g.fillRect(x1,top,w,ht);
+  g.strokeStyle=g.fillStyle=`rgb(${col})`;
+  if(fresh){g.setLineDash([4,3]);g.strokeRect(x1,top,w,ht);g.setLineDash([]);}
+  g.fillText('OB',x1,top-3);
+  g.beginPath();g.moveTo(x(z.from),y(z.level));g.lineTo(x(z.t),y(z.level));g.stroke();
+  g.fillText('CHoCH',(x(z.from)+x(z.t))/2-14,y(z.level)+(z.side==='BUY'?-4:11));}
+  if(z.i===undefined)return;
+  const dot=(i,p,txt,c,dy)=>{g.fillStyle=c;g.beginPath();g.arc(x(i),y(p),3.5,0,7);g.fill();g.fillText(txt,x(i)-5,y(p)+dy);};
+  dot(z.i,z.inP,'IN','#fff',-7);
+  if(z.outP!==undefined)dot(z.x,z.outP,z.state==='win'?'TP':z.state==='end'?'END':'SL',z.state==='win'?'#0f8':'#f66',13);
+ });
+ const o=TR.filter(z=>z.state==='open').pop();
+ if(o)[[o.sl,'SL','#f66'],[o.tp,'TP','#0f8']].forEach(([p,t,c])=>{g.fillStyle=c;g.fillRect(x(o.i),y(p),ts.width(),1);g.fillText(t+' '+f(p),ts.width()-70,y(p)-3);});
+}
+function go(i){chart.timeScale().setVisibleLogicalRange({from:i-40,to:i+40});$('box').scrollIntoView();}
+function panel(){
+ const n=CS.length,open=TR.filter(z=>z.state==='open'),price=CS[n-1].c;
+ const out=TR.filter(z=>z.outP!==undefined&&z.x>=n-2).pop(),ent=open.filter(z=>z.i>=n-2).pop();
+ const dist=z=>Math.abs(price-(z.side==='BUY'?z.hi:z.lo));
+ const wait=TR.filter(z=>z.state==='wait').sort((a,b)=>dist(a)-dist(b))[0];
+ const nm=z=>z.side==='BUY'?'خرید (BUY)':'فروش (SELL)';
+ const plan=z=>`<br>ورود ${f(z.inP)} · حد ضرر ${f(z.sl)} · هدف ${f(z.tp)}`;
+ let msg='⏳ صبر کن',key='';
+ if(ent){msg=`🚨 الان ورود ${nm(ent)}${plan(ent)}`;key='i'+CS[ent.i].t;}
+ else if(out){msg=`🏁 الان خروج ${nm(out)}: ${out.state==='win'?'✅ هدف':'❌ حد ضرر'} ${f(out.outP)}`;key='x'+CS[out.x].t+out.side;}
+ else if(open.length){const z=open[open.length-1];msg=`📌 تو معامله ${nm(z)}${plan(z)}`;}
+ else if(wait){msg=`👀 ${nm(wait)}: منتظر رسیدن قیمت به OB ‏${f(wait.lo)} تا ${f(wait.hi)}`;}
+ $('sig').innerHTML=msg;
+ if(seen!==null&&key&&key!==seen&&navigator.vibrate)navigator.vibrate(600);
+ seen=key||seen||'';
+ const done=TR.filter(z=>z.outP!==undefined),ok=done.filter(z=>z.state==='win').length;
+ $('list').innerHTML=`<p dir="rtl">${ok} هدف، ${done.filter(z=>z.state==='loss').length} حد ضرر</p>`+done.sort((a,b)=>b.i-a.i).slice(0,50).map(z=>
+  `<li onclick="go(${z.i})">${clock(CS[z.i].t)} ${z.side} · IN ${f(z.inP)} → OUT ${f(z.outP)} ${z.state==='win'?'✅':z.state==='end'?'⏹':'❌'}</li>`).join('');
+}
+async function get(i,a,b){
+ const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=STONKS-USD&start=${a}&end=${b}&interval=${i}`,{cache:'no-store'});
  if(!r.ok)throw new Error('HTTP '+r.status);
  return (await r.json()).data||[];
 }
-async function get(i,a,b){
- if(!['3m','5m'].includes(i))return raw(i,a,b);
- const ms=SEC[i]*1000,A=a-a%ms,B=b-b%ms+ms-1,step=400*60000,jobs=[];
- for(let x=A;x<B;x+=step)jobs.push(raw('1m',x,Math.min(x+step-1,B)));
- const m=new Map();
- (await Promise.all(jobs)).flat().sort((p,q)=>p.t-q.t).forEach(c=>{const t=c.t-c.t%ms,k=m.get(t);
-  if(!k)m.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});else{k.h=Math.max(k.h,c.h);k.l=Math.min(k.l,c.l);k.c=c.c;}});
- return [...m.values()];
-}
-/* build the forming candle from smaller candles */
-function merge(cs,small,s){
- const map=new Map(cs.map(c=>[c.t,c])),last=cs[cs.length-1].t,b=new Map();
- small.sort((a,b)=>a.t-b.t).forEach(c=>{const t=c.t-c.t%s;if(t<last)return;
-  const x=b.get(t);if(!x)b.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});
-  else{x.h=Math.max(x.h,c.h);x.l=Math.min(x.l,c.l);x.c=c.c;}});
- b.forEach((v,t)=>{const m=map.get(t);
-  map.set(t,m?{t,o:m.o,h:Math.max(m.h,v.h),l:Math.min(m.l,v.l),c:v.c}:v);});
- return [...map.values()].sort((a,b)=>a.t-b.t);
-}
-if(typeof LightweightCharts==='undefined')$('st').textContent='کتابخانه‌ی چارت لود نشد؛ اینترنت/VPN را چک کن و Refresh بزن';
-const chart=LightweightCharts.createChart($('box'),{autoSize:true,layout:{background:{color:'#111'},textColor:'#999'},
- grid:{vertLines:{color:'#222'},horzLines:{color:'#222'}},crosshair:{mode:0},timeScale:{timeVisible:true,secondsVisible:true,rightOffset:10,minBarSpacing:.05}});
-const series=chart.addCandlestickSeries({upColor:'#0ecb81',downColor:'#f6465d',wickUpColor:'#0ecb81',wickDownColor:'#f6465d',borderVisible:false});
-const bar=c=>({time:Math.floor(c.t/1000)-new Date().getTimezoneOffset()*60,open:c.o,high:c.h,low:c.l,close:c.c});
 const live=(cs,s)=>TK.length?merge(cs,TK.map(k=>({t:k.t,o:k.p,h:k.p,l:k.p,c:k.p})),s):cs;
 let tbusy=false;
-/* on 127.0.0.1 ticks come from live.py (/tick); elsewhere the page opens the websocket itself */
-const LOCAL=['127.0.0.1','localhost'].includes(location.hostname);
-const WS_URL='wss://websocket.detrade.com/ws',TOPIC='/kline/all/ticker';
-let TOKEN='',ws=null,got=[],heard=0,pinged=0;
-const say=t=>{$('ws').textContent=t;};
-function setToken(raw){
- const m=String(raw).match(/eyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/);
- if(!m){say('توکن پیدا نشد');return;}
- let p;try{p=JSON.parse(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')));}catch(e){say('توکن خراب است');return;}
- if(p.isTemporary!==true){say('این توکن مهمان نیست؛ استفاده نمی‌شود');return;}
- if((p.exp||0)*1000<Date.now()){say('توکن مهمان منقضی شده؛ توکن تازه بده');return;}
- TOKEN=m[0];try{localStorage.setItem('guest',TOKEN);}catch(e){}
- say('در حال اتصال...');if(ws)ws.close();ws=null;
-}
-const pipe=(data,T)=>new Response(new Blob([data]).stream().pipeThrough(new T('deflate'))).arrayBuffer();
-async function send(sock,obj){
- const d=await pipe(JSON.stringify({...obj,cid:crypto.randomUUID(),reqId:crypto.randomUUID()}),CompressionStream);
- if(sock.readyState===1)sock.send(d);
-}
-const ping=sock=>{pinged=Date.now();send(sock,{cmd:'ping',token:TOKEN});};
-async function onMsg(e){
- let text=e.data;
- if(typeof text!=='string'){
-  try{text=new TextDecoder().decode(await pipe(e.data,DecompressionStream));}
-  catch(x){text=new TextDecoder().decode(e.data);}
- }
- let msg;try{msg=JSON.parse(text);}catch(x){return;}
- if(msg.status===401){say('401: توکن مهمان تازه لازم است');return;}
- if(msg.cmd!==TOPIC)return;
- for(const x of msg.resp||[])if(x.s==='STONKS-USD'){got.push({t:+x.t,p:+x.p,at:Date.now()});say('وب‌سوکت وصل است ✅');}
-}
-function connect(){
- const sock=new WebSocket(WS_URL);let opened=false;
- ws=sock;sock.binaryType='arraybuffer';heard=Date.now();
- sock.onopen=()=>{opened=true;ping(sock);send(sock,{cmd:'subscribe',req:JSON.stringify({subCmd:[TOPIC]})});};
- sock.onmessage=e=>{heard=Date.now();onMsg(e);};
- sock.onclose=()=>{
-  if(ws!==sock)return;
-  say(opened?'اتصال قطع شد؛ دوباره...':'سرور اتصال را قبول نکرد ❌');
-  setTimeout(()=>{if(ws===sock)ws=null;},3000);
- };
-}
-function socketTicks(){
- if(!TOKEN)return [];
- if(!ws)connect();
- else if(ws.readyState<2&&Date.now()-heard>20000)ws.close();
- else if(ws.readyState===1&&Date.now()-pinged>5000)ping(ws);
- const now=Date.now();
- got=got.filter(k=>now-k.at<90000).slice(-2000);
- return got.length&&now-got[got.length-1].at<3000?got:[];
-}
 async function tick(){
  if(tbusy)return;tbusy=true;
  try{
-  TK=LOCAL?await(await fetch('/tick',{cache:'no-store'})).json():socketTicks();
+  TK=await(await fetch('/tick',{cache:'no-store'})).json();
   if(TK.length&&CS.length&&tag===iv){
    const s=SEC[iv]*1000;
    CS=live(CS,s);render();
@@ -111,57 +178,89 @@ async function tick(){
  }catch(x){TK=[];}
  tbusy=false;
 }
-if(!LOCAL){
- $('tok').hidden=false;
- $('tok').onclick=()=>{const v=prompt('توکن مهمان (یا کل متن guest.txt) را اینجا بچسبان:');if(v)setToken(v);};
- let saved='';try{saved=localStorage.getItem('guest')||'';}catch(e){}
- if(MY_TOKEN||saved)setToken(MY_TOKEN||saved);else say('برای قیمت لایو، توکن مهمان را وارد کن');
-}
-const MAX=20000,SIZE={'5s':[400,3],'30s':[400,3],'1m':[400,3],'3m':[200,3],'5m':[200,2]};
-let oldest=0,empty=0,wantOld=0;
+const N=2000,MAX=20000;
+let noOlder=false;
 async function history(i,s,now){
- const map=new Map(),[C,P]=SIZE[i],span=C*s;
+ const map=new Map();
  const add=async(a,b)=>{const d=await get(i,a,b);d.forEach(c=>map.set(c.t,c));return d.length;};
  if(tag===i&&CS.length){
-  CS.forEach(c=>map.set(c.t,c));await add(now-Math.min(C,100)*s,now);
-  const r=chart.timeScale().getVisibleLogicalRange();
-  if((wantOld>0||(r&&r.from<100))&&empty<20&&map.size<MAX){
-   const n=await add(oldest-span,oldest-1).catch(()=>-1);
-   if(n>=0){oldest-=span;empty=n?0:empty+1;}
-   wantOld--;}
- }else{empty=0;wantOld=0;await Promise.all([...Array(P)].map((_,k)=>add(now-(k+1)*span,now-k*span)));oldest=now-P*span;}
+  CS.forEach(c=>map.set(c.t,c));await add(now-400*s,now);
+  /* one older chunk per refresh until the server has no more */
+  if(!noOlder&&CS.length<MAX){const to=CS[0].t-1;if(!await add(to-400*s,to).catch(()=>1))noOlder=true;}
+ }else{noOlder=false;for(let k=0;k<N/400;k++)await add(now-(k+1)*400*s,now-k*400*s);}
  return [...map.values()].sort((a,b)=>a.t-b.t).slice(-MAX);
 }
-let shown='',lastT=0;
-function render(){
- const key=iv+':'+CS[0].t;
- if(key!==shown){series.setData(CS.map(bar));shown=key;}
- else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
- lastT=CS[CS.length-1].t;
+/* STONKS resets daily at 00:00 UTC (03:30 Tehran): analyse each day on its own */
+const HI={'5s':30,'30s':60,'1m':300},HN={'5s':'30s','30s':'1m','1m':'5m'};
+let ALL=[],trend='';
+function agg(cs,ms){
+ const m=new Map();
+ cs.forEach(c=>{const t=c.t-c.t%ms,x=m.get(t);
+  if(!x)m.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});else{x.h=Math.max(x.h,c.h);x.l=Math.min(x.l,c.l);x.c=c.c;}});
+ return [...m.values()];
+}
+const NAMES=['CHoCH + اوردر بلاک'];
+function byDay(cs,s,hs){
+ const all=NAMES.map(()=>[]);
+ for(let a=0,b=0;a<cs.length;a=b){
+  const d=Math.floor(cs[a].t/864e5);
+  while(b<cs.length&&Math.floor(cs[b].t/864e5)===d)b++;
+  const part=cs.slice(a,b),old=b<cs.length;
+  const big=agg(part,hs).filter(c=>c.t+hs<=part[part.length-1].t+s);
+  const dir=events(big).map(e=>({at:big[e.t].t+hs,side:e.side}));
+  const at=time=>{const e=dir.filter(x=>x.at<=time).pop();return e?e.side:'';};
+  trend=at(part[part.length-1].t+s);
+  [trades(part,events(part).filter(e=>at(part[e.t].t+s)===e.side))].forEach((list,n)=>list.forEach(z=>{
+   if(old&&z.state==='wait')return;
+   z={...z};
+   /* still open at the daily reset: close at the last price of that day */
+   if(old&&z.state==='open')Object.assign(z,{state:'end',x:part.length-1,outP:part[part.length-1].c});for(const k of ['t','from','ob','i','x'])if(z[k]!==undefined)z[k]+=a;
+   all[n].push(z);}));
+ }
+ return all;
+}
+const pick=()=>{TR=RES[SEL]||[];};
+const rOf=z=>(z.side==='BUY'?1:-1)*(z.outP-z.inP)/Math.abs(z.inP-z.sl);
+function count(a){const d=a.filter(z=>z.outP!==undefined),w=d.filter(z=>z.state==='win').length;return {n:d.length,w,net:d.reduce((s,z)=>s+rOf(z),0)};}
+const sign=v=>(v>0?'+':'')+(Math.round(v*10)/10);
+function compare(){
+ const mid=CS[Math.floor(CS.length/2)].t;
+ RES.forEach((a,n)=>{const x=count(a),r=count(a.filter(z=>CS[z.i!==undefined?z.i:z.t].t>=mid));
+  [x.n,x.n?Math.round(100*x.w/x.n)+'%':'-',sign(x.net),sign(r.net)].forEach((v,k)=>$('c'+n+'_'+k).textContent=v);});
+ $('cmp').textContent=`برای سربه‌سر شدن وین‌ریت باید بالای ${Math.round(100/(1+RR))}% باشد · جهت ${HN[iv]}: ${trend==='BUY'?'خرید ⬆️':trend==='SELL'?'فروش ⬇️':'نامعلوم'}`;
 }
 async function load(){
  if(busy)return;busy=true;
  const want=iv,s=SEC[want]*1000,now=Date.now();
  try{
-  let cs=await history(want,s,now),src='';
+  let cs=await history(want,s,now);
   if(!cs.length)throw new Error('داده خالی');
+  src='';
   for(const low of ['1s','5s']){
    if(low===want)continue;
-   const small=await raw(low,now-600000,now).catch(()=>[]);
+   const small=await get(low,now-600000,now).catch(()=>[]);
    if(small.length){cs=merge(cs,small,s);src=low;break;}
   }
   cs=live(cs,s);if(TK.length)src='وب‌سوکت';
   if(want===iv){
    const full=tag!==want;
-   CS=cs;tag=want;if(full)shown='';
-   render();if(full)chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});
+   CS=cs;tag=want;if(full){seen=null;shown='';}
+   RES=byDay(CS.filter(c=>c.t+s<=now),s,HI[want]*1000);pick();
+   render();if(full){chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});}
+   draw();panel();compare();
    const c=CS[CS.length-1];
    $('st').textContent=`${want} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
-   $('old').textContent=empty>=20?'قدیمی‌تر از این در سایت نیست':'';
   }
  }catch(x){$('st').textContent='خطا: '+x.message;}
  busy=false;
 }
+$('tb').innerHTML='<tr><th>استراتژی</th><th>تعداد</th><th>برد</th><th>خالص</th><th>نیمه‌ی جدید</th></tr>'+NAMES.map((n,i)=>
+ `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" checked> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
+$('tb').onchange=e=>{SEL=+e.target.value;seen=null;pick();if(CS.length){draw();panel();}};
+$('run').onchange=e=>{RUNS=+e.target.value;seen=null;load();};
+$('gap').onchange=e=>{GAP=e.target.value;seen=null;load();};
+$('rr').onchange=e=>{RR=+e.target.value;seen=null;load();};
+setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
  $('bar').appendChild(b);});
