@@ -9,7 +9,7 @@ button.on{background:#2962ff}
 li{font-size:13px;margin:4px 0}
 </style></head><body>
 <div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
-<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button><h3 id="sig"></h3><p id="why"></p>
+<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <button id="rl">📏 خط‌کش</button> <span id="rlt" style="font-size:15px"></span><h3 id="sig"></h3><p id="why"></p>
 <p style="line-height:2.4">تعداد ورود (ردیف دوم): <select id="lv"><option value="0">کم (سخت‌گیر)</option><option value="1">متوسط</option><option value="2" selected>زیاد</option></select><br>
 شرط‌های اضافه:<br>
 <label><input type="checkbox" id="x1" checked> کندل برگشتی هم‌رنگ معامله</label><br>
@@ -49,6 +49,35 @@ function render(){
  else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
  lastT=CS[CS.length-1].t;
 }
+/* خط‌کش: دو لمس روی نمودار؛ نقطه‌ها با زمان ذخیره می‌شوند تا با لود کندل‌ها جابه‌جا نشوند */
+let ruler=false,pts=[];
+function rulerText(){
+ if(!ruler)return '';
+ if(pts.length<2)return pts.length?'نقطه‌ی دوم را بزن':'نقطه‌ی اول را بزن';
+ const [a,b]=pts,pc=100*(b.p-a.p)/a.p;
+ return `${pc>=0?'⬆️ بالا':'⬇️ پایین'} ${Math.abs(pc).toFixed(3)}٪ · اختلاف قیمت ${f(Math.abs(b.p-a.p))}`;
+}
+$('rl').onclick=()=>{ruler=!ruler;pts=[];$('rl').className=ruler?'on':'';$('rlt').textContent=rulerText();draw();};
+chart.subscribeClick(e=>{
+ if(!ruler||!e.point||!CS.length)return;
+ const p=series.coordinateToPrice(e.point.y),l=chart.timeScale().coordinateToLogical(e.point.x);
+ if(p===null||l===null)return;
+ if(pts.length>1)pts=[];
+ pts.push({t:CS[Math.max(0,Math.min(CS.length-1,Math.round(l)))].t,p});
+ $('rlt').textContent=rulerText();draw();
+});
+function drawRuler(g,x,y){
+ const q=pts.map(a=>{const i=CS.findIndex(c=>c.t>=a.t);return i<0?null:[x(i),y(a.p)];});
+ if(!q.length||q.includes(null))return;
+ g.strokeStyle=g.fillStyle='#ffd600';g.lineWidth=2;
+ q.forEach(([px,py])=>{g.beginPath();g.arc(px,py,5,0,7);g.fill();});
+ if(q.length<2)return;
+ g.setLineDash([6,4]);g.beginPath();g.moveTo(...q[0]);g.lineTo(...q[1]);g.stroke();g.setLineDash([]);
+ const pc=100*(pts[1].p-pts[0].p)/pts[0].p,text=(pc>=0?'+':'−')+Math.abs(pc).toFixed(3)+'%';
+ g.font='bold 14px sans-serif';g.textAlign='center';g.textBaseline='middle';g.direction='ltr';
+ const w=g.measureText(text).width+12,mx=(q[0][0]+q[1][0])/2,my=(q[0][1]+q[1][1])/2-16;
+ g.fillStyle='#000e';g.fillRect(mx-w/2,my-11,w,22);g.fillStyle=pc>=0?'#00e676':'#ff5c77';g.fillText(text,mx,my);
+}
 function draw(){
  const cv=$('ov'),box=$('box'),r=window.devicePixelRatio||1,W0=box.clientWidth,H0=box.clientHeight;
  cv.width=W0*r;cv.height=H0*r;cv.style.width=W0+'px';cv.style.height=H0+'px';
@@ -82,6 +111,7 @@ function draw(){
  });
  if(o)[[o.sl,'ضرر','#ff5c77'],[o.tp,'سود','#00e676']].forEach(([p,t,c])=>{
   g.fillStyle=c;g.fillRect(x(o.i),y(p),W1,1);g.fillText(t+' '+f(p),W1-45,y(p)-9);});
+ drawRuler(g,x,y);
 }
 /* alerts need one tap first: browsers block sound and vibration until then */
 let audio=null,reg=null;
