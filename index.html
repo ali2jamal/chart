@@ -223,7 +223,7 @@ async function history(i,s,now){
 /* STONKS resets daily at 00:00 UTC (03:30 Tehran): analyse each day on its own */
 const NAMES=['RSI2 + روند','Sweep حرفه‌ای','فیبوناچی','ایچیموکو'];
 const CFG={len:2,th:10,ma:200,slope:0,atr:1.5};
-try{Object.assign(CFG,JSON.parse(localStorage.cfg||'{}'));}catch(e){}
+try{const o=JSON.parse(localStorage.rkRsi2||'{}');for(const k in CFG)if(isFinite(o[k]))CFG[k]=+o[k];}catch(e){}
 function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
 function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
 function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
@@ -352,12 +352,12 @@ async function load(){
 $('tb').innerHTML='<tr><th>استراتژی</th><th>تعداد</th><th>برد</th><th>خالص</th><th>نیمه‌ی جدید</th></tr>'+NAMES.map((n,i)=>
  `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" ${i?'':'checked'}> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
 $('tb').onchange=e=>{SEL=+e.target.value;seen=null;pick();if(CS.length){cloud();draw();panel();}};
-Object.keys(CFG).forEach(k=>{$(k).value=CFG[k];$(k).onchange=e=>{CFG[k]=+e.target.value;try{localStorage.cfg=JSON.stringify(CFG);}catch(x){}seen=null;load();};});
+Object.keys(CFG).forEach(k=>{$(k).value=CFG[k];$(k).onchange=e=>{CFG[k]=+e.target.value;try{localStorage.rkRsi2=JSON.stringify(CFG);}catch(x){}seen=null;load();};});
 $('rr').onchange=e=>{RR=+e.target.value;seen=null;load();};
 setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
  $('bar').appendChild(b);});
-document.getElementById('dbg').textContent='v-debug: script ok';
+document.getElementById('dbg').textContent='';
 load();setInterval(load,1000);setInterval(tick,300);
 </script></body></html>
