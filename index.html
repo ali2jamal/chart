@@ -4,30 +4,32 @@
 body{margin:0;background:#111;color:#ddd;font-family:sans-serif;padding:10px 6px}
 button{background:#222;color:#ddd;border:1px solid #444;border-radius:8px;padding:8px 14px;margin:2px}
 button.on{background:#2962ff}
-#box{position:relative;direction:ltr;height:65vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
-#st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}select{background:#222;color:#ddd;padding:6px}
-li{direction:ltr;text-align:left;font-size:13px;margin:4px 0}
+#box{direction:ltr;height:60vh}#st{min-height:2.8em}
 </style></head><body>
-<div id="dbg" dir="ltr" style="color:#ffb74d;font:13px monospace;white-space:pre-wrap">v-debug: script not finished</div>
-<script>
-const dbg=t=>{document.getElementById('dbg').textContent+='\n'+t;};
-window.onerror=(m,src,line,col)=>{dbg('ERROR '+m+' @'+line+':'+col);};
-window.addEventListener('unhandledrejection',e=>dbg('PROMISE '+(e.reason&&e.reason.message||e.reason)));
-</script>
-<div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p><h3 id="sig"></h3>
-<div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <button onclick="wantOld=5;load()">⏪ کندل قدیمی‌تر</button> <span id="old" style="font-size:12px;color:#999"></span>
-<p>هدف: <select id="rr"><option value="0.5">نصف حد ضرر</option><option value="1">برابر حد ضرر</option><option value="2" selected>۲ برابر حد ضرر</option><option value="3">۳ برابر</option><option value="5">۵ برابر</option><option value="10">۱۰ برابر</option></select></p>
-<fieldset style="border:1px solid #333;line-height:2.6"><legend>تنظیم RSI2</legend><label>طول RSI <select id="len"><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="7">7</option><option value="14">14</option></select></label> <label>آستانه <select id="th"><option value="5">5/95</option><option value="10" selected>10/90</option><option value="15">15/85</option><option value="20">20/80</option><option value="30">30/70</option></select></label> <label>میانگین روند <select id="ma"><option value="50">50</option><option value="100">100</option><option value="200" selected>200</option><option value="300">300</option></select></label> <label>شیب روند <select id="slope"><option value="0" selected>مهم نیست</option><option value="1">هم‌جهت</option></select></label> <label>حد ضرر ×ATR <select id="atr"><option value="1">1</option><option value="1.5" selected>1.5</option><option value="2">2</option><option value="2.5">2.5</option><option value="3">3</option></select></label> </fieldset>
-<table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
-<ul id="list"></ul>
+<div id="bar"></div><p style="margin:6px 0"><button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
+<div id="box"></div>
+<button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <button onclick="wantOld=5;load()">⏪ کندل قدیمی‌تر</button> <span id="old" style="font-size:12px;color:#999"></span>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 /* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
 const MY_TOKEN='';
-const SEC={'5s':5,'30s':30,'1m':60,'3m':180,'5m':300,'1h':3600},K=2,RUN=3,W=8,H=400,PAD=15;
-let RR=2,SEL=0,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
-const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
-const green=c=>c.c>c.o,red=c=>c.c<c.o;
+const SEC={'5s':5,'30s':30,'1m':60,'3m':180,'5m':300};
+let iv='30s',CS=[],tag='',busy=false,TK=[];
+const $=id=>document.getElementById(id);
+async function raw(i,a,b){
+ const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=STONKS-USD&start=${a}&end=${b}&interval=${i}`,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw new Error('HTTP '+r.status);
+ return (await r.json()).data||[];
+}
+async function get(i,a,b){
+ if(!['3m','5m'].includes(i))return raw(i,a,b);
+ const ms=SEC[i]*1000,A=a-a%ms,B=b-b%ms+ms-1,step=400*60000,jobs=[];
+ for(let x=A;x<B;x+=step)jobs.push(raw('1m',x,Math.min(x+step-1,B)));
+ const m=new Map();
+ (await Promise.all(jobs)).flat().sort((p,q)=>p.t-q.t).forEach(c=>{const t=c.t-c.t%ms,k=m.get(t);
+  if(!k)m.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});else{k.h=Math.max(k.h,c.h);k.l=Math.min(k.l,c.l);k.c=c.c;}});
+ return [...m.values()];
+}
 /* build the forming candle from smaller candles */
 function merge(cs,small,s){
  const map=new Map(cs.map(c=>[c.t,c])),last=cs[cs.length-1].t,b=new Map();
@@ -38,101 +40,11 @@ function merge(cs,small,s){
   map.set(t,m?{t,o:m.o,h:Math.max(m.h,v.h),l:Math.min(m.l,v.l),c:v.c}:v);});
  return [...map.values()].sort((a,b)=>a.t-b.t);
 }
-const clock=t=>new Date(t).toLocaleTimeString('en-GB',iv==='5s'?{}:{hour:'2-digit',minute:'2-digit'});
 if(typeof LightweightCharts==='undefined')$('st').textContent='کتابخانه‌ی چارت لود نشد؛ اینترنت/VPN را چک کن و Refresh بزن';
-const chart=LightweightCharts.createChart($('ch'),{autoSize:true,layout:{background:{color:'#111'},textColor:'#999'},
+const chart=LightweightCharts.createChart($('box'),{autoSize:true,layout:{background:{color:'#111'},textColor:'#999'},
  grid:{vertLines:{color:'#222'},horzLines:{color:'#222'}},crosshair:{mode:0},timeScale:{timeVisible:true,secondsVisible:true,rightOffset:10,minBarSpacing:.05}});
 const series=chart.addCandlestickSeries({upColor:'#0ecb81',downColor:'#f6465d',wickUpColor:'#0ecb81',wickDownColor:'#f6465d',borderVisible:false});
 const bar=c=>({time:Math.floor(c.t/1000)-new Date().getTimezoneOffset()*60,open:c.o,high:c.h,low:c.l,close:c.c});
-let shown='',lastT=0,icKey='';
-const lines=['#2962ff','#f6465d','#0ecb8188','#f6465d88'].map(color=>chart.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false}));
-function cloud(){
- const key=[SEL,iv,CS.length,CS[0].t,CS[CS.length-1].t].join();if(key===icKey)return;icKey=key;
- if(SEL!==3){lines.forEach(l=>l.setData([]));return;}
- const I=ichi(CS);
- [I.t,I.k,I.a,I.b].forEach((v,n)=>lines[n].setData(CS.map((c,i)=>{const y=v[n<2?i:i-26],time=bar(c).time;return y==null?{time}:{time,value:y};})));
-}
-function render(){
- const key=iv+':'+CS[0].t;
- if(key!==shown){series.setData(CS.map(bar));shown=key;}
- else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
- lastT=CS[CS.length-1].t;
-}
-function draw(){
- const cv=$('ov'),box=$('box'),r=window.devicePixelRatio||1,W0=box.clientWidth,H0=box.clientHeight;
- cv.width=W0*r;cv.height=H0*r;cv.style.width=W0+'px';cv.style.height=H0+'px';
- if(!CS.length||tag!==iv)return;
- const g=cv.getContext('2d'),ts=chart.timeScale(),view=ts.getVisibleLogicalRange();
- if(!view)return;
- g.scale(r,r);g.beginPath();g.rect(0,0,ts.width(),H0-ts.height());g.clip();g.font='10px sans-serif';
- const x=i=>ts.logicalToCoordinate(i),y=p=>series.priceToCoordinate(p);
- TR.forEach(z=>{
-  if(Math.max(z.i,z.x||0)<view.from||z.from>view.to)return;
-  if(z.zone){const x1=x(z.from),w=x(z.i)-x1,top=y(z.hi);g.fillStyle='rgba(255,193,7,.18)';g.fillRect(x1,top,w,y(z.lo)-top);g.fillStyle='#ffc107';g.fillText('Fib 0.618-0.786',x1,top-3);}
-  if(z.i===undefined)return;
-  const dot=(i,p,txt,c,dy)=>{g.fillStyle=c;g.beginPath();g.arc(x(i),y(p),3.5,0,7);g.fill();g.fillText(txt,x(i)-5,y(p)+dy);};
-  dot(z.i,z.inP,'IN','#fff',-7);
-  if(z.outP!==undefined)dot(z.x,z.outP,z.state==='win'?'TP':z.state==='end'?'END':'SL',z.state==='win'?'#0f8':'#f66',13);
- });
- const o=TR.filter(z=>z.state==='open').pop();
- if(o)[[o.sl,'SL','#f66'],[o.tp,'TP','#0f8']].filter(a=>a[0]!==null).forEach(([p,t,c])=>{g.fillStyle=c;g.fillRect(x(o.i),y(p),ts.width(),1);g.fillText(t+' '+f(p),ts.width()-70,y(p)-3);});
-}
-/* alerts need one tap first: browsers block sound and vibration until then */
-let audio=null,reg=null;
-function notify(msg){
- if(!audio)return;
- if(navigator.vibrate)navigator.vibrate([500,200,500]);
- audio.resume();
- const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
- if(reg&&window.Notification&&Notification.permission==='granted')
-  reg.showNotification('STONKS '+iv,{body:msg.replace(/<br>/g,'\n'),tag:'rk',renotify:true,vibrate:[500,200,500]}).catch(()=>{});
-}
-$('al').onclick=async()=>{
- audio=audio||new (window.AudioContext||window.webkitAudioContext)();
- let note='اعلان گوشی فعال نشد';
- try{
-  if(await Notification.requestPermission()==='granted'){
-   await navigator.serviceWorker.register('sw.js');reg=await navigator.serviceWorker.ready;note='اعلان فعال شد';
-  }else note='اجازه‌ی اعلان داده نشد';
- }catch(e){note='اعلان فعال نشد (فایل sw.js هست؟)';}
- $('al').textContent='🔔 هشدار روشن · '+note;
- if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
- notify('تست هشدار');
-};
-function go(i){chart.timeScale().setVisibleLogicalRange({from:i-40,to:i+40});$('box').scrollIntoView();}
-function panel(){
- const n=CS.length,open=TR.filter(z=>z.state==='open'),price=CS[n-1].c;
- const out=TR.filter(z=>z.outP!==undefined&&z.x>=n-2).pop(),ent=open.filter(z=>z.i>=n-2).pop();
- const dist=z=>Math.abs(price-(z.side==='BUY'?z.hi:z.lo));
- const wait=TR.filter(z=>z.state==='wait').sort((a,b)=>dist(a)-dist(b))[0];
- const nm=z=>z.side==='BUY'?'خرید (BUY)':'فروش (SELL)';
- const plan=z=>`<br>ورود ${f(z.inP)} · حد ضرر ${f(z.sl)} · ${z.tp===null?'خروج: برگشت به میانگین ۵':'هدف '+f(z.tp)}`;
- let msg='⏳ صبر کن',key='';
- if(ent){msg=`🚨 الان ورود ${nm(ent)}${plan(ent)}`;key='i'+CS[ent.i].t;}
- else if(out){msg=`🏁 الان خروج ${nm(out)}: ${out.state==='win'?'✅ هدف':'❌ حد ضرر'} ${f(out.outP)}`;key='x'+CS[out.x].t+out.side;}
- else if(open.length){const z=open[open.length-1];msg=`📌 تو معامله ${nm(z)}${plan(z)}`;}
- else if(wait){msg=`👀 ${nm(wait)}: منتظر رسیدن قیمت به OB ‏${f(wait.lo)} تا ${f(wait.hi)}`;}
- $('sig').innerHTML=msg;
- if(seen!==null&&key&&key!==seen)notify(msg);
- seen=key||seen||'';
- const done=TR.filter(z=>z.outP!==undefined),ok=done.filter(z=>z.state==='win').length;
- $('list').innerHTML=`<p dir="rtl">${ok} هدف، ${done.filter(z=>z.state==='loss').length} حد ضرر</p>`+done.sort((a,b)=>b.i-a.i).slice(0,50).map(z=>
-  `<li onclick="go(${z.i})">${clock(CS[z.i].t)} ${z.side} · IN ${f(z.inP)} → OUT ${f(z.outP)} ${z.state==='win'?'✅':z.state==='end'?'⏹':'❌'}</li>`).join('');
-}
-async function raw(i,a,b){
- const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=STONKS-USD&start=${a}&end=${b}&interval=${i}`,{cache:'no-store',signal:AbortSignal.timeout(15000)});
- if(!r.ok)throw new Error('HTTP '+r.status);
- return (await r.json()).data||[];
-}
-async function get(i,a,b){
- if(!['3m','5m','1h'].includes(i))return raw(i,a,b);
- const ms=SEC[i]*1000,A=a-a%ms,B=b-b%ms+ms-1,step=400*60000,jobs=[];
- for(let x=A;x<B;x+=step)jobs.push(raw('1m',x,Math.min(x+step-1,B)));
- const m=new Map();
- (await Promise.all(jobs)).flat().sort((p,q)=>p.t-q.t).forEach(c=>{const t=c.t-c.t%ms,k=m.get(t);
-  if(!k)m.set(t,{t,o:c.o,h:c.h,l:c.l,c:c.c});else{k.h=Math.max(k.h,c.h);k.l=Math.min(k.l,c.l);k.c=c.c;}});
- return [...m.values()];
-}
 const live=(cs,s)=>TK.length?merge(cs,TK.map(k=>({t:k.t,o:k.p,h:k.p,l:k.p,c:k.p})),s):cs;
 let tbusy=false;
 /* on 127.0.0.1 ticks come from live.py (/tick); elsewhere the page opens the websocket itself */
@@ -205,7 +117,7 @@ if(!LOCAL){
  let saved='';try{saved=localStorage.getItem('guest')||'';}catch(e){}
  if(MY_TOKEN||saved)setToken(MY_TOKEN||saved);else say('برای قیمت لایو، توکن مهمان را وارد کن');
 }
-const MAX=20000,SIZE={'5s':[400,3],'30s':[400,3],'1m':[400,3],'3m':[200,3],'5m':[200,2],'1h':[24,2]};
+const MAX=20000,SIZE={'5s':[400,3],'30s':[400,3],'1m':[400,3],'3m':[200,3],'5m':[200,2]};
 let oldest=0,empty=0,wantOld=0;
 async function history(i,s,now){
  const map=new Map(),[C,P]=SIZE[i],span=C*s;
@@ -220,144 +132,38 @@ async function history(i,s,now){
  }else{empty=0;wantOld=0;await Promise.all([...Array(P)].map((_,k)=>add(now-(k+1)*span,now-k*span)));oldest=now-P*span;}
  return [...map.values()].sort((a,b)=>a.t-b.t).slice(-MAX);
 }
-/* STONKS resets daily at 00:00 UTC (03:30 Tehran): analyse each day on its own */
-const NAMES=['RSI2 + روند','Sweep حرفه‌ای','فیبوناچی','ایچیموکو'];
-const CFG={len:2,th:10,ma:200,slope:0,atr:1.5};
-try{const o=JSON.parse(localStorage.rkRsi2||'{}');for(const k in CFG)if(isFinite(o[k]))CFG[k]=+o[k];}catch(e){}
-function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
-function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
-function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
- u+=(Math.max(x,0)-u)/Math.min(i,n);d+=(Math.max(-x,0)-d)/Math.min(i,n);return u+d?100*u/(u+d):50;});}
-/* one trade at a time, entry at signal candle close, stop 1.5 ATR, stop checked first */
-function simple(cs,sig,mult=1.5,five=null){
- const atr=ema(cs.map((c,i)=>i?Math.max(c.h,cs[i-1].c)-Math.min(c.l,cs[i-1].c):c.h-c.l),14),out=[];
- let o=null;
- for(let i=1;i<cs.length;i++){
-  const c=cs[i];
-  if(o){const d=o.side==='BUY'?1:-1;
-   if(d*((d>0?c.l:c.h)-o.sl)<=0)Object.assign(o,{state:'loss',x:i,outP:o.sl});
-   else if(o.tp!==null&&d*((d>0?c.h:c.l)-o.tp)>=0)Object.assign(o,{state:'win',x:i,outP:o.tp});
-   else if(o.tp===null&&d*(c.c-five[i])>0)Object.assign(o,{state:d*(c.c-o.inP)>0?'win':'loss',x:i,outP:c.c});
-   if(o.outP!==undefined)o=null;continue;}
-  const g=i>30?sig(i):0;if(!g)continue;
-  const d=g.d||g,risk=g.sl===undefined?mult*atr[i]:d*(c.c-g.sl);
-  if(!(risk>.2*atr[i]))continue;
-  o={plain:1,t:i,ob:i,from:i,i,side:d>0?'BUY':'SELL',inP:c.c,sl:c.c-d*risk,tp:five?null:c.c+d*risk*RR,hi:g.hi??c.h,lo:g.lo??c.l,level:c.c,state:'open'};
-  if(g.from!==undefined){o.from=o.ob=g.from;o.zone=1;}
-  out.push(o);
- }
- return out;
+let shown='',lastT=0;
+function render(){
+ const key=iv+':'+CS[0].t;
+ if(key!==shown){series.setData(CS.map(bar));shown=key;}
+ else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
+ lastT=CS[CS.length-1].t;
 }
-/* highest high / lowest low of the last n candles */
-function mid(cs,n){return cs.map((c,i)=>{if(i<n-1)return null;const w=cs.slice(i-n+1,i+1);return (Math.max(...w.map(k=>k.h))+Math.min(...w.map(k=>k.l)))/2;});}
-function ichi(cs){const t=mid(cs,9),k=mid(cs,26),b=mid(cs,52),a=t.map((v,i)=>v===null||k[i]===null?null:(v+k[i])/2);return {t,k,a,b};}
-/* a swing is confirmed only 3 candles after it, so nothing looks ahead */
-function swings(cs){
- const H=[],L=[],at=cs.map((c,i)=>{const p=i-3;
-  if(p>=3){const w=cs.slice(p-3,i+1);if(cs[p].h===Math.max(...w.map(k=>k.h)))H.push(p);if(cs[p].l===Math.min(...w.map(k=>k.l)))L.push(p);}
-  return [H[H.length-1],L[L.length-1],H.slice(-6),L.slice(-6)];});
- return at;
-}
-function others(cs){
- const C=cs.map(c=>c.c),atr=ema(cs.map((c,i)=>i?Math.max(c.h,cs[i-1].c)-Math.min(c.l,cs[i-1].c):c.h-c.l),14);
- const r=rsi(C,+CFG.len),long=sma(C,+CFG.ma),r14=rsi(C,14),e50=ema(C,50),e200=ema(C,200),S=swings(cs),I=ichi(cs),used=new Set();
- const th=+CFG.th;
- const rsi2=i=>{if(i<10||long[i]===null||long[i-10]===null)return 0;
-  const d=C[i]>long[i]&&r[i]<th?1:C[i]<long[i]&&r[i]>100-th?-1:0;
-  return d&&+CFG.slope&&d*(long[i]-long[i-10])<=0?0:d;};
- /* sweep: wick takes a confirmed swing level, closes back with a long rejection wick, RSI stretched */
- const sweep=i=>{const c=cs[i],size=c.h-c.l;if(i<30||!size)return 0;
-  for(const d of [1,-1]){
-   if(d*(c.c-c.o)<=0)continue;
-   const list=S[i-1][d>0?3:2],key=d>0?'l':'h',tip=c[key];
-   const wick=d>0?Math.min(c.o,c.c)-c.l:c.h-Math.max(c.o,c.c);
-   if(wick<.5*size||d*(r14[i-1]-50)>-5)continue;
-   for(const p of list){const lv=cs[p][key];
-    if(p<i-60||d*(lv-tip)<.1*atr[i]||d*(c.c-lv)<=0)continue;
-    if(cs.slice(p+1,i).some(k=>d*(k[key]-lv)<0))continue;
-    return {d,sl:tip-d*.2*atr[i]};}
-  }
-  return 0;};
- /* fibonacci: with the EMA50/200 trend, a leg of 3+ ATR, pullback into 0.618-0.786, confirmation candle */
- const fib=i=>{if(i<60)return 0;const c=cs[i],d=e50[i]>e200[i]?1:-1,[H,L]=S[i];
-  if(H===undefined||L===undefined)return 0;
-  const from=d>0?L:H,to=d>0?H:L;if(from>=to||used.has(from+':'+to))return 0;
-  const a=d>0?cs[from].l:cs[from].h,b=d>0?cs[to].h:cs[to].l,leg=d*(b-a);
-  if(leg<3*atr[i])return 0;
-  const f618=b-d*.618*leg,f786=b-d*.786*leg,tip=d>0?c.l:c.h;
-  if(d*(tip-f618)>0||d*(c.c-f786)<0||d*(c.c-c.o)<=0||d*(c.c-cs[i-1].c)<=0)return 0;
-  used.add(from+':'+to);
-  return {d,sl:a-d*.1*atr[i],from,hi:Math.max(f618,f786),lo:Math.min(f618,f786)};};
- /* ichimoku: TK cross, price beyond the cloud, future cloud and chikou agree; stop behind kijun */
- const ich=i=>{if(i<78)return 0;const {t,k,a,b}=I,d=t[i]>k[i]&&t[i-1]<=k[i-1]?1:t[i]<k[i]&&t[i-1]>=k[i-1]?-1:0;
-  if(!d)return 0;
-  const edge=d>0?Math.max(a[i-26],b[i-26]):Math.min(a[i-26],b[i-26]);
-  if(d*(C[i]-edge)<=0||d*(a[i]-b[i])<=0||d*(C[i]-C[i-26])<=0)return 0;
-  const x=k[i]-d*.2*atr[i],y=C[i]-d*1.5*atr[i];
-  return {d,sl:d>0?Math.min(x,y):Math.max(x,y)};};
- return [simple(cs,rsi2,+CFG.atr),simple(cs,sweep),simple(cs,fib),simple(cs,ich)];
-}
-function byDay(cs){
- const all=NAMES.map(()=>[]);
- for(let a=0,b=0;a<cs.length;a=b){
-  const d=Math.floor(cs[a].t/864e5);
-  while(b<cs.length&&Math.floor(cs[b].t/864e5)===d)b++;
-  const part=cs.slice(a,b),old=b<cs.length;
-  others(part).forEach((list,n)=>list.forEach(z=>{
-   /* still open at the daily reset: close at the last price of that day */
-   if(old&&z.state==='open')Object.assign(z,{state:'end',x:part.length-1,outP:part[part.length-1].c});
-   for(const k of ['t','from','ob','i','x'])if(z[k]!==undefined)z[k]+=a;
-   all[n].push(z);}));
- }
- return all;
-}
-const pick=()=>{TR=RES[SEL]||[];};
-const rOf=z=>(z.side==='BUY'?1:-1)*(z.outP-z.inP)/Math.abs(z.inP-z.sl);
-function count(a){const d=a.filter(z=>z.outP!==undefined),w=d.filter(z=>z.state==='win').length;return {n:d.length,w,net:d.reduce((s,z)=>s+rOf(z),0)};}
-const sign=v=>(v>0?'+':'')+(Math.round(v*10)/10);
-function compare(){
- const mid=CS[Math.floor(CS.length/2)].t;
- RES.forEach((a,n)=>{const x=count(a),r=count(a.filter(z=>CS[z.i!==undefined?z.i:z.t].t>=mid));
-  [x.n,x.n?Math.round(100*x.w/x.n)+'%':'-',sign(x.net),sign(r.net)].forEach((v,k)=>$('c'+n+'_'+k).textContent=v);});
- $('cmp').textContent=`برای سربه‌سر شدن وین‌ریت باید بالای ${Math.round(100/(1+RR))}% باشد`;
-}
-let done='';
 async function load(){
  if(busy)return;busy=true;
  const want=iv,s=SEC[want]*1000,now=Date.now();
  try{
-  let cs=await history(want,s,now);
+  let cs=await history(want,s,now),src='';
   if(!cs.length)throw new Error('داده خالی');
-  src='';
   for(const low of ['1s','5s']){
    if(low===want)continue;
-   const small=await get(low,now-600000,now).catch(()=>[]);
+   const small=await raw(low,now-600000,now).catch(()=>[]);
    if(small.length){cs=merge(cs,small,s);src=low;break;}
   }
   cs=live(cs,s);if(TK.length)src='وب‌سوکت';
   if(want===iv){
    const full=tag!==want;
-   CS=cs;tag=want;if(full){seen=null;shown='';}
-   const closed=CS.filter(c=>c.t+s<=now),sum=[want,JSON.stringify(CFG),closed.length,closed[0]&&closed[0].t,closed.length&&closed[closed.length-1].t,RR].join();
-   if(sum!==done){RES=byDay(closed);done=sum;}pick();
-   $('old').textContent=empty>=20?'قدیمی‌تر از این در سایت نیست':'از '+new Date(CS[0].t).toLocaleString('fa-IR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
-   render();if(full){chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});}
-   cloud();draw();panel();compare();
+   CS=cs;tag=want;if(full)shown='';
+   render();if(full)chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});
    const c=CS[CS.length-1];
    $('st').textContent=`${want} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
+   $('old').textContent=empty>=20?'قدیمی‌تر از این در سایت نیست':'';
   }
- }catch(x){$('st').textContent='خطا: '+x.message;dbg('LOAD '+x.name+': '+x.message);$('dbg').textContent=$('dbg').textContent.slice(-300);}
+ }catch(x){$('st').textContent='خطا: '+x.message;}
  busy=false;
 }
-$('tb').innerHTML='<tr><th>استراتژی</th><th>تعداد</th><th>برد</th><th>خالص</th><th>نیمه‌ی جدید</th></tr>'+NAMES.map((n,i)=>
- `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" ${i?'':'checked'}> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
-$('tb').onchange=e=>{SEL=+e.target.value;seen=null;pick();if(CS.length){cloud();draw();panel();}};
-Object.keys(CFG).forEach(k=>{$(k).value=CFG[k];$(k).onchange=e=>{CFG[k]=+e.target.value;try{localStorage.rkRsi2=JSON.stringify(CFG);}catch(x){}seen=null;load();};});
-$('rr').onchange=e=>{RR=+e.target.value;seen=null;load();};
-setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
  $('bar').appendChild(b);});
-document.getElementById('dbg').textContent='';
 load();setInterval(load,1000);setInterval(tick,300);
 </script></body></html>
