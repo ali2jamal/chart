@@ -8,7 +8,7 @@ button.on{background:#2962ff}
 #st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
 li{font-size:13px;margin:4px 0}
 </style></head><body>
-<div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
+<div id="syms"></div><div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
 <div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button> <button id="rl">📏 خط‌کش</button> <span id="rlt" style="font-size:15px"></span><h3 id="sig"></h3><p id="why"></p>
 <p style="line-height:2.4">تعداد ورود (ردیف دوم): <select id="lv"><option value="0">کم (سخت‌گیر)</option><option value="1">متوسط</option><option value="2" selected>زیاد</option></select><br>
 شرط‌های اضافه:<br>
@@ -25,6 +25,11 @@ li{font-size:13px;margin:4px 0}
 /* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
 const MY_TOKEN='';
 const SEC={'5s':5,'30s':30,'1m':60},K=2,RUN=3,W=8,H=400,PAD=15;
+const SYMS={STONKS:'STONKS-USD',BTC:'BTC-USD',ETH:'ETH-USD'};
+let SYM=SYMS.STONKS;
+const key=()=>SYM+' '+iv;
+/* only STONKS resets daily; BTC and ETH are analysed as one series */
+const dayOf=t=>SYM===SYMS.STONKS?Math.floor(t/864e5):0;
 let RR=2,SM='wick',BUF=.1,SEL=1,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
 const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
 const green=c=>c.c>c.o,red=c=>c.c<c.o;
@@ -46,8 +51,8 @@ const series=chart.addCandlestickSeries({upColor:'#0ecb81',downColor:'#f6465d',w
 const bar=c=>({time:Math.floor(c.t/1000)-new Date().getTimezoneOffset()*60,open:c.o,high:c.h,low:c.l,close:c.c});
 let shown='',lastT=0;
 function render(){
- const key=iv+':'+CS[0].t;
- if(key!==shown){series.setData(CS.map(bar));shown=key;}
+ const k=key()+':'+CS[0].t;
+ if(k!==shown){series.setData(CS.map(bar));shown=k;}
  else CS.filter(c=>c.t>=lastT).forEach(c=>series.update(bar(c)));
  lastT=CS[CS.length-1].t;
 }
@@ -83,7 +88,7 @@ function drawRuler(g,x,y){
 function draw(){
  const cv=$('ov'),box=$('box'),r=window.devicePixelRatio||1,W0=box.clientWidth,H0=box.clientHeight;
  cv.width=W0*r;cv.height=H0*r;cv.style.width=W0+'px';cv.style.height=H0+'px';
- if(!CS.length||tag!==iv)return;
+ if(!CS.length||tag!==key())return;
  const g=cv.getContext('2d'),ts=chart.timeScale(),view=ts.getVisibleLogicalRange();
  if(!view)return;
  g.scale(r,r);g.beginPath();g.rect(0,0,ts.width(),H0-ts.height());g.clip();g.font='10px sans-serif';
@@ -154,7 +159,7 @@ function panel(){
  {
   if(z)why='چرا وارد شد:\n'+z.why;
   else if(m>40){const r=rsi(CS.map(c=>c.c),14),a=checks(CS,m,1,SEL===1,r),b=checks(CS,m,-1,SEL===1,r),num=q=>q.filter(x=>x[0]).length,M=trM();
-   let a0=0;while(Math.floor(CS[a0].t/864e5)<Math.floor(CS[m].t/864e5))a0++;
+   let a0=0;while(dayOf(CS[a0].t)<dayOf(CS[m].t))a0++;
    const t=M?trend(CS.slice(a0,m+1),M).dir.pop():0,buy=t?t>0:num(a)>=num(b);
    why=(t?`روند: ${t>0?'صعودی ⬆️ (فقط خرید)':'نزولی ⬇️ (فقط فروش)'}\n`:'')+`نزدیک‌ترین حالت: ${buy?'خرید':'فروش'}\n`+lines(buy?a:b);}
  }
@@ -166,7 +171,7 @@ function panel(){
   `<li dir="rtl" onclick="go(${z.i})">${clock(CS[z.i].t)} ${z.side==='BUY'?'خرید':'فروش'} · ورود ${f(z.inP)} ← ${z.state==='win'?'✅ سود':z.state==='end'?'⏹ پایان روز':'❌ ضرر'} ${f(z.outP)}${z.why?`<br><small style="white-space:pre-line;color:#888">${z.why}</small>`:''}</li>`).join('');
 }
 async function get(i,a,b){
- const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=STONKS-USD&start=${a}&end=${b}&interval=${i}`,{cache:'no-store'});
+ const r=await fetch(`https://api.detrade.com/api/data/kline/history/candlestick?symbol=${SYM}&start=${a}&end=${b}&interval=${i}`,{cache:'no-store'});
  if(!r.ok)throw new Error('HTTP '+r.status);
  return (await r.json()).data||[];
 }
@@ -201,7 +206,7 @@ async function onMsg(e){
  let msg;try{msg=JSON.parse(text);}catch(x){return;}
  if(msg.status===401){say('401: توکن مهمان تازه لازم است');return;}
  if(msg.cmd!==TOPIC)return;
- for(const x of msg.resp||[])if(x.s==='STONKS-USD'){got.push({t:+x.t,p:+x.p,at:Date.now()});say('وب‌سوکت وصل است ✅');}
+ for(const x of msg.resp||[])if(x.s===SYM){got.push({t:+x.t,p:+x.p,at:Date.now()});say('وب‌سوکت وصل است ✅');}
 }
 function connect(){
  const sock=new WebSocket(WS_URL);let opened=false;
@@ -227,7 +232,8 @@ async function tick(){
  if(tbusy)return;tbusy=true;
  try{
   TK=LOCAL?await(await fetch('/tick',{cache:'no-store'})).json():socketTicks();
-  if(TK.length&&CS.length&&tag===iv){
+  if(LOCAL&&SYM!==SYMS.STONKS)TK=[];
+  if(TK.length&&CS.length&&tag===key()){
    const s=SEC[iv]*1000;
    CS=live(CS,s);render();
    const c=CS[CS.length-1];
@@ -244,10 +250,10 @@ if(!LOCAL){
 }
 const N=2000,MAX=20000;
 let noOlder=false;
-async function history(i,s,now){
+async function history(i,id,s,now){
  const map=new Map();
  const add=async(a,b)=>{const d=await get(i,a,b);d.forEach(c=>map.set(c.t,c));return d.length;};
- if(tag===i&&CS.length){
+ if(tag===id&&CS.length){
   CS.forEach(c=>map.set(c.t,c));await add(now-400*s,now);
   /* one older chunk per refresh until the server has no more */
   if(!noOlder&&CS.length<MAX){const to=CS[0].t-1;if(!await add(to-400*s,to).catch(()=>1))noOlder=true;}
@@ -326,8 +332,8 @@ function drawTrend(){
  if(key===trKey)return;trKey=key;
  const data=[];
  if(M)for(let a=0,b=0;a<CS.length;a=b){
-  const day=Math.floor(CS[a].t/864e5);
-  while(b<CS.length&&Math.floor(CS[b].t/864e5)===day)b++;
+  const day=dayOf(CS[a].t);
+  while(b<CS.length&&dayOf(CS[b].t)===day)b++;
   const part=CS.slice(a,b),t=trend(part,M);
   /* the forming candle is left out */
   part.forEach((c,i)=>{if(a+i<CS.length-1)data.push({time:bar(c).time,value:t.line[i],color:t.dir[i]>0?'#00e676':'#ff5c77'});});
@@ -346,8 +352,8 @@ function others(cs){
 function byDay(cs){
  const all=NAMES.map(()=>[]);
  for(let a=0,b=0;a<cs.length;a=b){
-  const d=Math.floor(cs[a].t/864e5);
-  while(b<cs.length&&Math.floor(cs[b].t/864e5)===d)b++;
+  const d=dayOf(cs[a].t);
+  while(b<cs.length&&dayOf(cs[b].t)===d)b++;
   const part=cs.slice(a,b),old=b<cs.length;
   others(part).forEach((list,n)=>list.forEach(z=>{
    z={...z};
@@ -369,25 +375,25 @@ function compare(){
 }
 async function load(){
  if(busy)return;busy=true;
- const want=iv,s=SEC[want]*1000,now=Date.now();
+ const want=key(),tf=iv,s=SEC[tf]*1000,now=Date.now();
  try{
-  let cs=await history(want,s,now);
+  let cs=await history(tf,want,s,now);
   if(!cs.length)throw new Error('داده خالی');
   src='';
   for(const low of ['1s','5s']){
-   if(low===want)continue;
+   if(low===tf)continue;
    const small=await get(low,now-600000,now).catch(()=>[]);
    if(small.length){cs=merge(cs,small,s);src=low;break;}
   }
   cs=live(cs,s);if(TK.length)src='وب‌سوکت';
-  if(want===iv){
+  if(want===key()){
    const full=tag!==want;
    CS=cs;tag=want;if(full){seen=null;shown='';}
    RES=byDay(CS.filter(c=>c.t+s<=now));pick();
    render();drawTrend();if(full){chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});}
    draw();panel();compare();
    const c=CS[CS.length-1];
-   $('st').textContent=`${want} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
+   $('st').textContent=`${want.replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
   }
  }catch(x){$('st').textContent='خطا: '+x.message;}
  busy=false;
@@ -410,5 +416,10 @@ setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
  $('bar').appendChild(b);});
+Object.entries(SYMS).forEach(([name,id])=>{const b=document.createElement('button');b.textContent=name;if(id===SYM)b.className='on';
+ b.onclick=()=>{if(SYM===id)return;SYM=id;got=[];TK=[];CS=[];TR=[];RES=[];tag='';seen=null;pts=[];
+  series.setData([]);trendLine.setData([]);shown=trKey='';$('sig').textContent=$('why').textContent=$('list').textContent='';$('st').textContent='...';
+  $('syms').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
+ $('syms').appendChild(b);});
 load();setInterval(load,1000);setInterval(tick,300);
 </script></body></html>
