@@ -15,7 +15,8 @@ li{font-size:13px;margin:4px 0}
 <label><input type="checkbox" id="x1" checked> کندل برگشتی هم‌رنگ معامله</label><br>
 <label><input type="checkbox" id="x2" checked> سایه‌ی پس‌زدن کندل (تأیید پس‌زدن)</label><br>
 <label><input type="checkbox" id="x3"> RSI در ناحیه‌ی اشباع</label></p>
-<p>ریسک <input type="number" id="risk" value="1" min="0.1" step="any" inputmode="decimal"> : <input type="number" id="rew" value="2" min="0.1" step="any" inputmode="decimal"> ریوارد</p><p id="rrt" style="font-size:12px;color:#999"></p>
+<p>حد ضرر: <select id="sm"><option value="wick" selected>پشت سایه‌ی کندل سیگنال</option><option value="num">عدد (مثل قبل)</option></select> <span id="bufw">فاصله از سایه (×ATR) <input type="number" id="buf" value="0.1" min="0" step="0.05" inputmode="decimal"></span></p>
+<p><span id="riskw">ریسک </span><input type="number" id="risk" value="1" min="0.1" step="any" inputmode="decimal"><span id="colon"> : </span><input type="number" id="rew" value="2" min="0.1" step="any" inputmode="decimal"> ریوارد</p><p id="rrt" style="font-size:12px;color:#999"></p>
 <table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
 <ul id="list"></ul>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -23,7 +24,7 @@ li{font-size:13px;margin:4px 0}
 /* توکن مهمان را بین دو گیومه‌ی خط بعد بچسبان */
 const MY_TOKEN='';
 const SEC={'5s':5,'30s':30,'1m':60},K=2,RUN=3,W=8,H=400,PAD=15;
-let RR=2,SEL=1,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
+let RR=2,SM='wick',BUF=.1,SEL=1,RES=[],iv='30s',CS=[],TR=[],tag='',seen=null,busy=false,src='',TK=[];
 const $=id=>document.getElementById(id),f=v=>v.toFixed(2);
 const green=c=>c.c>c.o,red=c=>c.c<c.o;
 /* build the forming candle from smaller candles */
@@ -256,7 +257,7 @@ function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
 function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
 function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
  u+=(Math.max(x,0)-u)/Math.min(i,n);d+=(Math.max(-x,0)-d)/Math.min(i,n);return u+d?100*u/(u+d):50;});}
-/* one trade at a time, entry at signal candle close, stop 1.5 ATR, stop checked first */
+/* one trade at a time, entry at signal candle close, stop behind signal wick (or 1.5 ATR), stop checked first */
 function simple(cs,sig){
  const atr=ema(cs.map((c,i)=>i?Math.max(c.h,cs[i-1].c)-Math.min(c.l,cs[i-1].c):c.h-c.l),14),out=[];
  let o=null;
@@ -267,7 +268,8 @@ function simple(cs,sig){
    else if(d*((d>0?c.h:c.l)-o.tp)>=0)Object.assign(o,{state:'win',x:i,outP:o.tp});
    if(o.outP!==undefined)o=null;continue;}
   const d=i>30?sig(i):0;if(!d)continue;
-  const risk=1.5*atr[i];
+  /* wick: below the low (BUY) or above the high (SELL) of the signal candle */
+  const risk=SM==='wick'?Math.max((d>0?c.c-c.l:c.h-c.c)+BUF*atr[i],.05*atr[i]):1.5*atr[i];
   o={t:i,i,side:d>0?'BUY':'SELL',inP:c.c,sl:c.c-d*risk,tp:c.c+d*risk*RR,state:'open'};
   out.push(o);
  }
@@ -362,12 +364,14 @@ $('tb').innerHTML='<tr><th>استراتژی</th><th>تعداد</th><th>برد</t
  `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" ${i?'':'checked'}> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
 $('tb').onchange=e=>{SEL=+e.target.value;seen=null;pick();if(CS.length){draw();panel();}};
 const setRR=()=>{
- const a=+$('risk').value,b=+$('rew').value;
- if(!(a>0&&b>0)){$('rrt').textContent='دو عدد بزرگ‌تر از صفر بنویس';return;}
- RR=b/a;seen=null;
+ SM=$('sm').value;const wick=SM==='wick';
+ $('bufw').hidden=!wick;$('risk').hidden=$('riskw').hidden=$('colon').hidden=wick;
+ const a=wick?1:+$('risk').value,b=+$('rew').value,u=+$('buf').value;
+ if(!(a>0&&b>0&&u>=0)){$('rrt').textContent='عدد معتبر بنویس';return;}
+ RR=b/a;BUF=u;seen=null;
  $('rrt').textContent=`سود ${+RR.toFixed(2)} برابر ضرر · سر‌به‌سر: ${Math.round(100/(1+RR))}٪ برد`;
 };
-$('risk').oninput=$('rew').oninput=()=>{setRR();load();};
+$('risk').oninput=$('rew').oninput=$('buf').oninput=$('sm').onchange=()=>{setRR();load();};
 setRR();
 ['lv','x1','x2','x3'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
 setInterval(draw,60);
