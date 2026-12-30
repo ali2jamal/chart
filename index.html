@@ -247,8 +247,8 @@ function others(cs){
    if(!d||A[i].adx<20||d*(A[i].up-A[i].dn)<=0||d*(C[i]-trendE[i])<=0)return 0;
    return (d>0?r14[i]>50&&r14[i]<70:r14[i]<50&&r14[i]>30)?d:0;}
  ].map(f=>simple(cs,f)).reduce((all,list,n)=>{all.push(list);
-  /* pro RSI2: sloping trend, deeper dip, wider stop, exit when price returns to its 5-candle mean */
-  if(!n)all.push(simple(cs,i=>i<210?0:(C[i]>long[i]&&long[i]>long[i-10]&&r2[i]<5)?1:(C[i]<long[i]&&long[i]<long[i-10]&&r2[i]>95)?-1:0,2.5,sma(C,5)));
+  /* pro RSI2: sloping trend, deeper dip, wider stop, target from the menu */
+  if(!n)all.push(simple(cs,i=>i<210?0:(C[i]>long[i]&&long[i]>long[i-10]&&r2[i]<5)?1:(C[i]<long[i]&&long[i]<long[i-10]&&r2[i]>95)?-1:0,2.5));
   return all;},[]);
 }
 function byDay(cs){
