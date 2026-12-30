@@ -10,9 +10,10 @@ li{font-size:13px;margin:4px 0}
 </style></head><body>
 <div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
 <div id="box"><div id="ch"></div><canvas id="ov"></canvas></div><button onclick="chart.timeScale().scrollToRealTime()">⏩ الان</button><h3 id="sig"></h3><p id="why"></p>
-<p style="line-height:2.4">شرط‌های اضافه:<br>
+<p style="line-height:2.4">تعداد ورود (ردیف دوم): <select id="lv"><option value="0">کم (سخت‌گیر)</option><option value="1">متوسط</option><option value="2" selected>زیاد</option></select><br>
+شرط‌های اضافه:<br>
 <label><input type="checkbox" id="x1" checked> کندل برگشتی هم‌رنگ معامله</label><br>
-<label><input type="checkbox" id="x2" checked> سایه‌ی پس‌زدن حداقل ۴۰٪ کندل</label><br>
+<label><input type="checkbox" id="x2" checked> سایه‌ی پس‌زدن کندل (تأیید پس‌زدن)</label><br>
 <label><input type="checkbox" id="x3"> RSI در ناحیه‌ی اشباع</label></p>
 <p>ریسک <input type="number" id="risk" value="1" min="0.1" step="any" inputmode="decimal"> : <input type="number" id="rew" value="2" min="0.1" step="any" inputmode="decimal"> ریوارد</p><p id="rrt" style="font-size:12px;color:#999"></p>
 <table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
@@ -243,25 +244,28 @@ function simple(cs,sig){
  return out;
 }
 /* چهار شرط تک‌تیرانداز برای خرید (d=1) یا فروش (d=-1) روی کندل i */
+/* کشیدگی، طول سقف/کف، حد روند، حداقل سایه */
+const LV=[{z:2,n:20,er:.35,w:.4},{z:1.6,n:12,er:.45,w:.33},{z:1.2,n:8,er:.55,w:.25}];
 function checks(cs,i,d,strong,r){
+ const q=LV[strong?+$('lv').value:0];
  const c=cs[i];let sum=0,sq=0,path=0;
  for(let k=i-19;k<=i;k++){sum+=cs[k].c;sq+=cs[k].c**2;}
  const m=sum/20,sd=Math.sqrt(Math.max(0,sq/20-m*m)),z=sd?d*(m-(d>0?c.l:c.h))/sd:0;
  let ext=d>0?Infinity:-Infinity;
- for(let k=i-20;k<i;k++)ext=d>0?Math.min(ext,cs[k].l):Math.max(ext,cs[k].h);
+ for(let k=i-q.n;k<i;k++)ext=d>0?Math.min(ext,cs[k].l):Math.max(ext,cs[k].h);
  const v1=d*(c.c-cs[i-3].c),v0=d*(cs[i-3].c-cs[i-6].c);
  for(let k=i-29;k<=i;k++)path+=Math.abs(cs[k].c-cs[k-1].c);
  const er=path?Math.abs(c.c-cs[i-30].c)/path:0;
  const out=[
-  [z>=2,`کشیدگی: ${z.toFixed(1)} انحراف ${d>0?'زیر':'بالای'} میانگین (حداقل ۲)`],
-  [d>0?c.l<ext&&c.c>ext:c.h>ext&&c.c<ext,`شکار ${d>0?'کف':'سقف'} ۲۰ کندل و برگشت به داخل`],
+  [z>=q.z,`کشیدگی: ${z.toFixed(1)} انحراف ${d>0?'زیر':'بالای'} میانگین (حداقل ${q.z})`],
+  [d>0?c.l<ext&&c.c>ext:c.h>ext&&c.c<ext,`شکار ${d>0?'کف':'سقف'} ${q.n} کندل و برگشت به داخل`],
   [v0<0&&v1>v0,`ترمز: سرعت ${d>0?'ریزش':'رشد'} کم شده`],
-  [er<.35,`بازار بدون روند تند (${Math.round(er*100)}٪، باید زیر ۳۵٪ باشد)`]
+  [er<q.er,`بازار بدون روند تند (${Math.round(er*100)}٪، باید زیر ${Math.round(100*q.er)}٪ باشد)`]
  ];
  if(strong){
   const range=c.h-c.l,wick=d>0?Math.min(c.o,c.c)-c.l:c.h-Math.max(c.o,c.c),on=id=>$(id).checked;
   if(on('x1'))out.push([d*(c.c-c.o)>0,`کندل ${d>0?'سبز':'قرمز'} بسته شده`]);
-  if(on('x2'))out.push([range>0&&wick/range>=.4,`سایه‌ی پس‌زدن ${range?Math.round(100*wick/range):0}٪ (حداقل ۴۰٪)`]);
+  if(on('x2'))out.push([range>0&&wick/range>=q.w,`سایه‌ی پس‌زدن ${range?Math.round(100*wick/range):0}٪ (حداقل ${Math.round(100*q.w)}٪)`]);
   if(on('x3'))out.push([d>0?r[i]<35:r[i]>65,`RSI = ${Math.round(r[i])} (${d>0?'زیر ۳۵':'بالای ۶۵'})`]);
  }
  return out;
@@ -335,7 +339,7 @@ const setRR=()=>{
 };
 $('risk').oninput=$('rew').oninput=()=>{setRR();load();};
 setRR();
-['x1','x2','x3'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
+['lv','x1','x2','x3'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
 setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
