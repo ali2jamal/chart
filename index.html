@@ -5,7 +5,7 @@ body{margin:0;background:#111;color:#ddd;font-family:sans-serif;padding:10px 6px
 button{background:#222;color:#ddd;border:1px solid #444;border-radius:8px;padding:8px 14px;margin:2px}
 button.on{background:#2962ff}
 #box{position:relative;direction:ltr;height:55vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
-#st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
+#st{font-size:10.5px;height:18px;line-height:18px;white-space:nowrap;overflow:hidden}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
 li{font-size:13px;margin:4px 0}
 </style></head><body>
 <div id="syms"></div><div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
@@ -225,6 +225,8 @@ function socketTicks(){
  got=got.filter(k=>now-k.at<90000).slice(-2000);
  return got.length&&now-got[got.length-1].at<3000?got:[];
 }
+/* one text for both updaters, so the line does not jump */
+const status=(c,s,now,from)=>{$('st').textContent=`${key().replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${from}`;};
 async function tick(){
  if(tbusy)return;tbusy=true;
  try{
@@ -234,7 +236,7 @@ async function tick(){
    const s=SEC[iv]*1000;
    CS=live(CS,s);render();
    const c=CS[CS.length-1];
-   $('st').textContent=`${iv} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-Date.now())/1000))}s · منبع لایو: وب‌سوکت`;
+   status(c,s,Date.now(),'وب‌سوکت');
   }
  }catch(x){TK=[];}
  tbusy=false;
@@ -360,7 +362,7 @@ async function load(){
    render();if(full){fit();chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});}
    draw();panel();compare();
    const c=CS[CS.length-1];
-   $('st').textContent=`${want.replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
+   status(c,s,now,src||'خود کندل‌ها');
   }
  }catch(x){$('st').textContent='خطا: '+x.message;}
  busy=false;
