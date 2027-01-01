@@ -16,6 +16,7 @@ li{font-size:13px;margin:4px 0}
 <label><input type="checkbox" id="x2" checked> سایه‌ی پس‌زدن کندل (تأیید پس‌زدن)</label><br>
 <label><input type="checkbox" id="x3"> RSI در ناحیه‌ی اشباع</label></p>
 <p>ریسک <input type="number" id="risk" value="1" min="0.1" step="any" inputmode="decimal"> : <input type="number" id="rew" value="2" min="0.1" step="any" inputmode="decimal"> ریوارد</p><p id="rrt" style="font-size:12px;color:#999"></p>
+<p>حد ضرر CHOCH: <select id="cst"><option value="swing" selected>پشت آخرین سقف/کف</option><option value="atr">1.5 ATR (مثل بقیه)</option></select></p>
 <table id="tb"></table><p id="cmp"></p><p style="font-size:12px;color:#999">خالص بر حسب R و بدون کارمزد و تأخیر</p>
 <ul id="list"></ul>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -157,6 +158,8 @@ function panel(){
  let why='';
  {
   if(z)why='چرا وارد شد:\n'+z.why;
+  else if(SEL===2&&m>40){const q=choch(CS.slice(0,m+1))[m];
+   why=q.bias<0?`ساختار نزولی: منتظر بسته شدن بالای ${f(q.hi)} برای خرید`:q.bias>0?`ساختار صعودی: منتظر بسته شدن زیر ${f(q.lo)} برای فروش`:'ساختار هنوز مشخص نیست';}
   else if(m>40){const r=rsi(CS.map(c=>c.c),14),a=checks(CS,m,1,SEL===1,r),b=checks(CS,m,-1,SEL===1,r),num=q=>q.filter(x=>x[0]).length,buy=num(a)>=num(b);
    why=`نزدیک‌ترین حالت: ${buy?'خرید':'فروش'}\n`+lines(buy?a:b);}
  }
@@ -260,13 +263,13 @@ async function history(i,id,s,now){
  return [...map.values()].sort((a,b)=>a.t-b.t).slice(-MAX);
 }
 /* STONKS resets daily at 00:00 UTC (03:30 Tehran): analyse each day on its own */
-const NAMES=['🎯 پایه (۴ شرط)','🎯 با شرط‌های اضافه'];
+const NAMES=['🎯 پایه (۴ شرط)','🎯 با شرط‌های اضافه','🔀 CHOCH'];
 function ema(a,n){const k=2/(n+1);let e=a[0];return a.map(v=>e+=k*(v-e));}
 function sma(a,n){let s=0;return a.map((v,i)=>{s+=v;if(i>=n)s-=a[i-n];return i<n-1?null:s/n;});}
 function rsi(a,n){let u=0,d=0;return a.map((v,i)=>{if(!i)return 50;const x=v-a[i-1];
  u+=(Math.max(x,0)-u)/Math.min(i,n);d+=(Math.max(-x,0)-d)/Math.min(i,n);return u+d?100*u/(u+d):50;});}
 /* one trade at a time, entry at signal candle close, stop 1.5 ATR, stop checked first */
-function simple(cs,sig){
+function simple(cs,sig,stop){
  const atr=ema(cs.map((c,i)=>i?Math.max(c.h,cs[i-1].c)-Math.min(c.l,cs[i-1].c):c.h-c.l),14),out=[];
  let o=null;
  for(let i=1;i<cs.length;i++){
@@ -276,7 +279,7 @@ function simple(cs,sig){
    else if(d*((d>0?c.h:c.l)-o.tp)>=0)Object.assign(o,{state:'win',x:i,outP:o.tp});
    if(o.outP!==undefined)o=null;continue;}
   const d=i>30?sig(i):0;if(!d)continue;
-  const risk=1.5*atr[i];
+  const risk=stop?Math.max(d*(c.c-stop(i,d))+.1*atr[i],.1*atr[i]):1.5*atr[i];
   o={t:i,i,side:d>0?'BUY':'SELL',inP:c.c,sl:c.c-d*risk,tp:c.c+d*risk*RR,state:'open'};
   out.push(o);
  }
@@ -310,13 +313,36 @@ function checks(cs,i,d,strong,r){
  return out;
 }
 const lines=a=>a.map(([ok,t])=>(ok?'✅ ':'⬜ ')+t).join('\n');
+/* CHOCH: a swing is confirmed W3 candles later, so past signals never move */
+const W3=3;
+function choch(cs){
+ const H=[],L=[],out=[];let bias=0;
+ cs.forEach((c,i)=>{
+  const p=i-W3;
+  if(p>=W3){const near=cs.slice(p-W3,i+1);
+   const top=near.every((x,k)=>k===W3||(k<W3?cs[p].h>x.h:cs[p].h>=x.h)),low=near.every((x,k)=>k===W3||(k<W3?cs[p].l<x.l:cs[p].l<=x.l));
+   if(top)H.push(cs[p].h);if(low)L.push(cs[p].l);
+   if((top||low)&&H.length>1&&L.length>1){const [a,b]=H.slice(-2),[x,y]=L.slice(-2);
+    if(b<a&&y<x)bias=-1;else if(b>a&&y>x)bias=1;}
+  }
+  const hi=H[H.length-1],lo=L[L.length-1];let d=0;
+  if(bias<0&&c.c>hi)d=1;else if(bias>0&&c.c<lo)d=-1;
+  if(d)bias=d;
+  out.push({d,bias,hi,lo});
+ });
+ return out;
+}
 function others(cs){
  const r=rsi(cs.map(c=>c.c),14);
- return [false,true].map(strong=>{
+ const out=[false,true].map(strong=>{
   const list=simple(cs,i=>[1,-1].find(d=>checks(cs,i,d,strong,r).every(x=>x[0]))||0);
   list.forEach(z=>z.why=lines(checks(cs,z.i,z.side==='BUY'?1:-1,strong,r)));
   return list;
  });
+ const m=choch(cs),list=simple(cs,i=>m[i].d,$('cst').value==='swing'?(i,d)=>d>0?m[i].lo:m[i].hi:null);
+ list.forEach(z=>{const b=z.side==='BUY';z.why=`✅ بازار ${b?'سقف و کف پایین‌تر':'سقف و کف بالاتر'} می‌ساخت\n✅ کندل ${b?'بالای آخرین سقف':'زیر آخرین کف'} ${f(b?m[z.i].hi:m[z.i].lo)} بسته شد`;});
+ out.push(list);
+ return out;
 }
 function byDay(cs){
  const all=NAMES.map(()=>[]);
@@ -378,7 +404,7 @@ const setRR=()=>{
 };
 $('risk').oninput=$('rew').oninput=()=>{setRR();load();};
 setRR();
-['lv','x1','x2','x3'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
+['lv','x1','x2','x3','cst'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
 setInterval(draw,60);
 Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
  b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
