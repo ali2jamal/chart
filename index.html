@@ -5,7 +5,7 @@ body{margin:0;background:#111;color:#ddd;font-family:sans-serif;padding:10px 6px
 button{background:#222;color:#ddd;border:1px solid #444;border-radius:8px;padding:8px 14px;margin:2px}
 button.on{background:#2962ff}
 #box{position:relative;direction:ltr;height:55vh}#ch{position:absolute;inset:0}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
-#st{font-size:10.5px;height:18px;line-height:18px;white-space:nowrap;overflow:hidden}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
+#st{min-height:2.8em}#sig{min-height:3.6em;font-size:16px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #333;padding:7px 2px;text-align:center}input[type=number]{background:#222;color:#fff;border:1px solid #2962ff;border-radius:8px;padding:8px;width:64px;font-size:18px;text-align:center}#why{font-size:13px;line-height:1.9;color:#bbb;white-space:pre-line}
 li{font-size:13px;margin:4px 0}
 </style></head><body>
 <div id="syms"></div><div id="bar"></div><p style="margin:6px 0"><button id="al">🔔 روشن کردن هشدار</button> <button id="tok" hidden>🔑 توکن مهمان</button> <span id="ws" style="font-size:12px;color:#999"></span></p><p id="st">...</p>
@@ -94,27 +94,27 @@ function draw(){
  g.scale(r,r);g.beginPath();g.rect(0,0,ts.width(),H0-ts.height());g.clip();g.font='10px sans-serif';
  const x=i=>ts.logicalToCoordinate(i),y=p=>series.priceToCoordinate(p);
  const boxes=[],W1=ts.width(),o=TR.filter(z=>z.state==='open').pop();
- g.font='bold 9px sans-serif';g.textAlign='center';g.textBaseline='middle';
+ g.font='bold 11px sans-serif';g.textAlign='center';g.textBaseline='middle';
  /* a label moves further out until it no longer covers another one */
  const label=(px,py,text,col,dir)=>{
-  const w=g.measureText(text).width+6;let ly=py+dir*12,n=0;
-  while(n++<12&&boxes.some(b=>Math.abs(b.x-px)<(b.w+w)/2+2&&Math.abs(b.y-ly)<12))ly+=dir*12;
+  const w=g.measureText(text).width+10;let ly=py+dir*17,n=0;
+  while(n++<12&&boxes.some(b=>Math.abs(b.x-px)<(b.w+w)/2+2&&Math.abs(b.y-ly)<17))ly+=dir*17;
   boxes.push({x:px,y:ly,w});
   g.strokeStyle=col;g.lineWidth=1;g.beginPath();g.moveTo(px,py);g.lineTo(px,ly);g.stroke();
-  g.fillStyle='#000d';g.fillRect(px-w/2,ly-5.5,w,11);g.strokeRect(px-w/2,ly-5.5,w,11);
+  g.fillStyle='#000d';g.fillRect(px-w/2,ly-8,w,16);g.strokeRect(px-w/2,ly-8,w,16);
   g.fillStyle=col;g.fillText(text,px,ly+1);
  };
- const shape=(pts,col)=>{g.beginPath();pts.forEach((p,k)=>k?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fillStyle=col;g.fill();g.strokeStyle='#fff';g.lineWidth=.75;g.stroke();};
+ const shape=(pts,col)=>{g.beginPath();pts.forEach((p,k)=>k?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fillStyle=col;g.fill();g.strokeStyle='#fff';g.lineWidth=1.5;g.stroke();};
  TR.forEach(z=>{
   if(Math.max(z.i,z.x||0)<view.from||z.i>view.to)return;
   const d=z.side==='BUY'?1:-1,px=x(z.i),py=y(z.inP);
-  shape([[px,py-d*4],[px+4,py+d*3.5],[px-4,py+d*3.5]],d>0?'#2e9bff':'#ff9f1a');
+  shape([[px,py-d*7],[px+7,py+d*6],[px-7,py+d*6]],d>0?'#2e9bff':'#ff9f1a');
   label(px,py,'ورود',d>0?'#5cb3ff':'#ffb347',d);
   if(z.outP===undefined)return;
   const qx=x(z.x),qy=y(z.outP);
-  if(z.state==='win'){shape([[qx,qy-4.5],[qx+4.5,qy],[qx,qy+4.5],[qx-4.5,qy]],'#00e676');label(qx,qy,'سود','#00e676',-d);}
-  else if(z.state==='loss'){shape([[qx-3.5,qy-3.5],[qx+3.5,qy-3.5],[qx+3.5,qy+3.5],[qx-3.5,qy+3.5]],'#ff1744');label(qx,qy,'ضرر','#ff5c77',d);}
-  else{shape([[qx-3.5,qy],[qx,qy-3.5],[qx+3.5,qy],[qx,qy+3.5]],'#999');label(qx,qy,'پایان روز','#ccc',-d);}
+  if(z.state==='win'){shape([[qx,qy-8],[qx+8,qy],[qx,qy+8],[qx-8,qy]],'#00e676');label(qx,qy,'سود','#00e676',-d);}
+  else if(z.state==='loss'){shape([[qx-6,qy-6],[qx+6,qy-6],[qx+6,qy+6],[qx-6,qy+6]],'#ff1744');label(qx,qy,'ضرر','#ff5c77',d);}
+  else{shape([[qx-6,qy],[qx,qy-6],[qx+6,qy],[qx,qy+6]],'#999');label(qx,qy,'پایان روز','#ccc',-d);}
  });
  if(o)[[o.sl,'ضرر','#ff5c77'],[o.tp,'سود','#00e676']].forEach(([p,t,c])=>{
   g.fillStyle=c;g.fillRect(x(o.i),y(p),W1,1);g.fillText(t+' '+f(p),W1-45,y(p)-9);});
@@ -228,8 +228,6 @@ function socketTicks(){
  got=got.filter(k=>now-k.at<90000).slice(-2000);
  return got.length&&now-got[got.length-1].at<3000?got:[];
 }
-/* one text for both updaters, so the line does not jump */
-const status=(c,s,now,from)=>{$('st').textContent=`${key().replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${from}`;};
 async function tick(){
  if(tbusy)return;tbusy=true;
  try{
@@ -239,7 +237,7 @@ async function tick(){
    const s=SEC[iv]*1000;
    CS=live(CS,s);render();
    const c=CS[CS.length-1];
-   status(c,s,Date.now(),'وب‌سوکت');
+   $('st').textContent=`${key().replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-Date.now())/1000))}s · منبع لایو: وب‌سوکت`;
   }
  }catch(x){TK=[];}
  tbusy=false;
@@ -388,13 +386,13 @@ async function load(){
    render();if(full){fit();chart.timeScale().setVisibleLogicalRange({from:CS.length-80,to:CS.length+10});}
    draw();panel();compare();
    const c=CS[CS.length-1];
-   status(c,s,now,src||'خود کندل‌ها');
+   $('st').textContent=`${want.replace('-USD','')} · ${CS.length} کندل · قیمت ${c.c.toFixed(3)} · ${Math.max(0,Math.ceil((c.t+s-now)/1000))}s · منبع لایو: ${src||'خود کندل‌ها'}`;
   }
  }catch(x){$('st').textContent='خطا: '+x.message;}
  busy=false;
 }
 $('tb').innerHTML='<tr><th>استراتژی</th><th>تعداد</th><th>برد</th><th>خالص</th><th>نیمه‌ی جدید</th></tr>'+NAMES.map((n,i)=>
- `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" ${i?'':'checked'}> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
+ `<tr><td style="text-align:right"><label><input type="radio" name="s" value="${i}" ${i===SEL?'checked':''}> ${n}</label></td>`+[0,1,2,3].map(k=>`<td id="c${i}_${k}" dir="ltr"></td>`).join('')+'</tr>').join('');
 $('tb').onchange=e=>{SEL=+e.target.value;seen=null;pick();if(CS.length){draw();panel();}};
 const setRR=()=>{
  const a=+$('risk').value,b=+$('rew').value;
@@ -406,13 +404,93 @@ $('risk').oninput=$('rew').oninput=()=>{setRR();load();};
 setRR();
 ['lv','x1','x2','x3','cst'].forEach(id=>$(id).onchange=()=>{seen=null;load();});
 setInterval(draw,60);
-Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
- b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
- $('bar').appendChild(b);});
 Object.entries(SYMS).forEach(([name,id])=>{const b=document.createElement('button');b.textContent=name;if(id===SYM)b.className='on';
  b.onclick=()=>{if(SYM===id)return;SYM=id;got=[];TK=[];CS=[];TR=[];RES=[];tag='';seen=null;pts=[];
   series.setData([]);shown='';$('sig').textContent=$('why').textContent=$('list').textContent='';$('st').textContent='...';
   $('syms').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
  $('syms').appendChild(b);});
+Object.keys(SEC).forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k===iv)b.className='on';
+ b.onclick=()=>{iv=k;$('bar').querySelectorAll('button').forEach(x=>x.className=x===b?'on':'');load();};
+ $('bar').appendChild(b);});
 load();setInterval(load,1000);setInterval(tick,300);
-</script></body></html>
+</script><script>
+/* افزونه: اوردر بلاک با امتیاز کیفیت + صداهای نرم */
+(()=>{
+const cv=document.createElement('canvas');
+cv.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:2';
+$('box').appendChild(cv);
+const info=document.createElement('p');info.style.cssText='font-size:12px;color:#999';
+$('box').after(info);
+function blocks(cs){
+ const m=choch(cs),out=[];let won=0,all=0;
+ const body=i=>Math.abs(cs[i].c-cs[i].o);
+ const avg=i=>{let s=0,n=0;for(let j=Math.max(0,i-14);j<i;j++){s+=body(j);n++;}return n?s/n:0;};
+ m.forEach((q,i)=>{
+  const d=q.d;if(!d)return;
+  let j=i-1;while(j>=Math.max(0,i-30)&&!(d*(cs[j].c-cs[j].o)<0))j--;
+  if(j<Math.max(0,i-30))return;
+  const b=cs[j],z={d,j,i,hi:b.h,lo:b.l,dead:false,touch:false};
+  let score=0;
+  if(body(i)>=1.5*avg(i))score+=25;                                   /* شکست پرقدرت */
+  for(let k=j+2;k<=i;k++)if(d>0?cs[k].l>cs[k-2].h:cs[k].h<cs[k-2].l){score+=25;break;} /* شکاف قیمت */
+  const prev=cs.slice(Math.max(0,j-10),j);
+  if(prev.length&&(d>0?b.l<Math.min(...prev.map(c=>c.l)):b.h>Math.max(...prev.map(c=>c.h))))score+=25; /* شکار نقدینگی */
+  const edge=d>0?z.hi:z.lo,back=d>0?z.lo:z.hi,h=z.hi-z.lo;
+  let done=false;
+  for(let k=i+1;k<cs.length;k++){
+   const c=cs[k],broke=d*(c.c-back)<0;
+   const first=!z.touch&&d*((d>0?c.l:c.h)-edge)<=0;
+   if(first)z.touch=true;
+   if(z.touch&&!done){
+    if(broke){done=true;all++;}
+    else if(!first&&d*((d>0?c.h:c.l)-edge)>=h){done=true;all++;won++;}
+   }
+   if(broke&&body(k)>=1.5*avg(k)){z.dead=true;break;}   /* کندل پرقدرت: بلاک باطل */
+  }
+  z.score=score+(z.touch?0:25);                          /* دست‌نخورده */
+  out.push(z);
+ });
+ return {live:out.filter(z=>!z.dead).slice(-6),won,all};
+}
+let last='',ob={live:[]};
+setInterval(()=>{
+ const box=$('box'),r=window.devicePixelRatio||1,W=box.clientWidth,H=box.clientHeight;
+ cv.width=W*r;cv.height=H*r;cv.style.width=W+'px';cv.style.height=H+'px';
+ if(CS.length<20||tag!==key()){last='';return;}
+ const k=tag+CS[0].t+':'+CS[CS.length-1].t;
+ if(k!==last){last=k;ob=blocks(CS.slice(0,-1));
+  info.textContent=ob.all?`برگشت واقعی از اوردر بلاک‌ها: ${ob.won} از ${ob.all} (${Math.round(100*ob.won/ob.all)}٪). عدد روی بلاک «امتیاز کیفیت» است، نه احتمال برد.`:'';}
+ const g=cv.getContext('2d'),ts=chart.timeScale();
+ g.scale(r,r);g.beginPath();g.rect(0,0,ts.width(),H-ts.height());g.clip();
+ g.font='bold 9px sans-serif';g.textAlign='right';g.textBaseline='middle';
+ ob.live.forEach(z=>{
+  const x=ts.logicalToCoordinate(z.j),a=series.priceToCoordinate(z.hi),b=series.priceToCoordinate(z.lo);
+  if(x===null||a===null||b===null)return;
+  const col=z.d>0?'14,203,129':'246,70,93';
+  g.fillStyle=`rgba(${col},.14)`;g.fillRect(x,a,ts.width()-x,b-a);
+  g.strokeStyle=`rgba(${col},.7)`;g.strokeRect(x,a,ts.width()-x,b-a);
+  g.fillStyle=`rgb(${col})`;g.fillText(`OB ${z.score}/100`,ts.width()-4,(a+b)/2);
+ });
+},100);
+/* صداهای نرم: موج سینوسی با شروع و پایان تدریجی */
+const TUNES={entry:[523,659],win:[659,784,1047],loss:[392,294]};
+function play(kind,delay=0){
+ TUNES[kind].forEach((hz,n)=>{
+  const t=audio.currentTime+delay+n*.22,o=audio.createOscillator(),v=audio.createGain();
+  o.type='sine';o.frequency.value=hz;
+  v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(.25,t+.08);v.gain.exponentialRampToValueAtTime(.001,t+.7);
+  o.connect(v);v.connect(audio.destination);o.start(t);o.stop(t+.75);
+ });
+}
+notify=msg=>{
+ if(!audio)return;
+ audio.resume();
+ const kind=msg.includes('❌')?'loss':msg.includes('🏁')?'win':msg.includes('🚨')?'entry':null;
+ if(kind)play(kind);else['entry','win','loss'].forEach((k,n)=>play(k,n*1.5)); /* تست: ورود، سود، ضرر */
+ if(navigator.vibrate)navigator.vibrate(kind==='loss'?[400]:[150,100,150]);
+ if(kind&&reg&&window.Notification&&Notification.permission==='granted')
+  reg.showNotification('STONKS',{body:msg.replace(/<br>/g,'\n'),tag:'stonks',renotify:true,silent:true}).catch(()=>{});
+};
+})();
+</script>
+</body></html>
